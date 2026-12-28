@@ -15,7 +15,23 @@ void PhysicsWorld::bindTileGrid(int cols, int rows, float tileSize, const std::v
 void PhysicsWorld::clearDynamic() {
     solids_.clear();
     volumes_.clear();
+    externalBlockers_.clear();
     nextSolidId_ = 1;
+}
+
+void PhysicsWorld::setExternalBlockers(const std::vector<Rect>& blockers) {
+    externalBlockers_ = blockers;
+}
+
+void PhysicsWorld::clearExternalBlockers() {
+    externalBlockers_.clear();
+}
+
+const Rect* PhysicsWorld::findExternalBlocker(const Rect& r) const {
+    for (const auto& b : externalBlockers_) {
+        if (r.intersects(b)) return &b;
+    }
+    return nullptr;
 }
 
 int PhysicsWorld::addMovingSolid(const MovingSolid& solid) {
@@ -192,6 +208,7 @@ bool PhysicsWorld::isSolidRectBlocked(const Rect& rect, uint32_t mask, int ignor
             if (!s.active || !s.solidEnabled || s.isOneWay() || s.id == ignoreSolidId) continue;
             if (rect.intersects(s.rect)) return true;
         }
+        if (findExternalBlocker(rect) != nullptr) return true;
     }
     return false;
 }
@@ -281,6 +298,13 @@ void PhysicsWorld::moveStepSub(KinematicBody& body, Vec2 stepDelta, bool wasOnSl
                         break;
                     }
                 }
+                if (!contact.hitRight) {
+                    if (const Rect* eb = findExternalBlocker(r)) {
+                        body.pos.x = eb->left() - halfW - skin;
+                        body.vel.x = 0.0f;
+                        contact.hitRight = true;
+                    }
+                }
             }
         } else {
             int tx = toTile(body.pos.x - halfW);
@@ -316,6 +340,13 @@ void PhysicsWorld::moveStepSub(KinematicBody& body, Vec2 stepDelta, bool wasOnSl
                         break;
                     }
                 }
+                if (!contact.hitLeft) {
+                    if (const Rect* eb = findExternalBlocker(r)) {
+                        body.pos.x = eb->right() + halfW + skin;
+                        body.vel.x = 0.0f;
+                        contact.hitLeft = true;
+                    }
+                }
             }
         }
     }
@@ -338,6 +369,10 @@ void PhysicsWorld::moveStepSub(KinematicBody& body, Vec2 stepDelta, bool wasOnSl
                 if (!s.active || !s.solidEnabled || s.isOneWay()) continue;
                 if (probeL.intersects(s.rect)) contact.wallDir = -1;
                 if (probeR.intersects(s.rect)) contact.wallDir = 1;
+            }
+            if (contact.wallDir == 0) {
+                if (findExternalBlocker(probeL)) contact.wallDir = -1;
+                if (findExternalBlocker(probeR)) contact.wallDir = 1;
             }
         }
     }
@@ -389,6 +424,19 @@ void PhysicsWorld::moveStepSub(KinematicBody& body, Vec2 stepDelta, bool wasOnSl
                     contact.groundNormal = {0.0f, -1.0f};
                     contact.ridingSolidId = s.id;
                     break;
+                }
+            }
+            if (!contact.onGround) {
+                for (const auto& b : externalBlockers_) {
+                    if (footRect.intersects(b) && body.pos.y + halfH >= b.top() - 1.0f &&
+                        prevBottom <= b.top() + 8.0f + std::fabs(stepDelta.y)) {
+                        body.pos.y = b.top() - halfH - skin;
+                        body.vel.y = 0.0f;
+                        contact.onGround = true;
+                        contact.groundNormal = {0.0f, -1.0f};
+                        contact.ridingSolidId = -1;
+                        break;
+                    }
                 }
             }
         }
@@ -480,6 +528,16 @@ void PhysicsWorld::moveStepSub(KinematicBody& body, Vec2 stepDelta, bool wasOnSl
                     body.vel.y = 0.0f;
                     contact.hitCeiling = true;
                     break;
+                }
+            }
+            if (!contact.hitCeiling) {
+                for (const auto& b : externalBlockers_) {
+                    if (headRect.intersects(b)) {
+                        body.pos.y = b.bottom() + halfH + skin;
+                        body.vel.y = 0.0f;
+                        contact.hitCeiling = true;
+                        break;
+                    }
                 }
             }
         }
@@ -729,6 +787,21 @@ RaycastHit PhysicsWorld::raycast(Vec2 origin, Vec2 dirNorm, float maxDist, uint3
                 best.solidId = s.id;
             }
         }
+        for (const auto& b : externalBlockers_) {
+            float tHit = 0.0f;
+            Vec2 nHit{0.0f, 0.0f};
+            if (rayIntersectsAABB(origin, dirNorm, best.distance, b, tHit, nHit)) {
+                best.hit = true;
+                best.distance = tHit;
+                best.fraction = clampf(tHit / maxDist, 0.0f, 1.0f);
+                best.point = origin + dirNorm * tHit;
+                best.normal = nHit;
+                best.layer = CollisionLayer::MovingSolid;
+                best.tileX = -1;
+                best.tileY = -1;
+                best.solidId = -1;
+            }
+        }
     }
 
     return best;
@@ -777,6 +850,17 @@ SweepHit PhysicsWorld::sweepBox(const Rect& box, Vec2 delta, uint32_t mask) cons
                     out.endPos = cur;
                     out.layer = CollisionLayer::MovingSolid;
                     out.solidId = s.id;
+                    out.normal = (delta * -1.0f).normalized();
+                    return out;
+                }
+            }
+            for (const auto& b : externalBlockers_) {
+                if (testR.intersects(b)) {
+                    out.hit = true;
+                    out.fraction = static_cast<float>(i - 1) / static_cast<float>(steps);
+                    out.endPos = cur;
+                    out.layer = CollisionLayer::MovingSolid;
+                    out.solidId = -1;
                     out.normal = (delta * -1.0f).normalized();
                     return out;
                 }

@@ -300,6 +300,21 @@ void Game::updateBattleArenas(float dt) {
             writeSaveFile();
         }
     }
+    syncArenaPhysicsBlockers();
+}
+
+// Registers left/right light-gate colliders matching world_renderer.cpp exactly (10px wide strips
+// at bounds.x and bounds.right()-10) into PhysicsWorld external blockers while an arena is locked.
+// Both the hero and arena-spawned enemies move through PhysicsWorld, so neither side can cross
+// the glowing gates (or harpoon-hook past them via terrain raycast) until the arena is cleared.
+void Game::syncArenaPhysicsBlockers() {
+    std::vector<Rect> blockers;
+    for (const auto& ar : combat_.arenas) {
+        if (!ar.active || ar.cleared) continue;
+        blockers.push_back({ar.def.bounds.x, ar.def.bounds.y, 10.0f, ar.def.bounds.h});
+        blockers.push_back({ar.def.bounds.right() - 10.0f, ar.def.bounds.y, 10.0f, ar.def.bounds.h});
+    }
+    physics_.setExternalBlockers(blockers);
 }
 
 void Game::updateSpecialEffects(float dt) {

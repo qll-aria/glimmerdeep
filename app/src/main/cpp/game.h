@@ -191,6 +191,7 @@ private:
 
     bool tryParryIncoming(Vec2 hazardPos, bool isBossAttack, Projectile* proj);
     void updateBattleArenas(float dt);
+    void syncArenaPhysicsBlockers();
     void spawnArenaEnemy(EnemyType type, Vec2 pos);
     void updateEnemies(float dt);
     void updateProjectiles(float dt);

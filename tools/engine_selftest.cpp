@@ -208,6 +208,64 @@ void testPhysics() {
     float hDef = measureJump(635.0f), hRp6 = measureJump(700.0f);
     assert(hDef > 118.0f && hDef < 130.0f);
     assert(hRp6 > 144.0f && hRp6 < 156.0f);
+
+    // 8. BattleArena light-gate external blockers (left/right 10px strips)
+    {
+        const int cCols = 24, cRows = 14;
+        auto ct = makeRoom(cCols, cRows);
+        PhysicsWorld cw;
+        cw.bindTileGrid(cCols, cRows, kTileSize, &ct);
+        const float T = kTileSize;
+        // Arena bounds {5*T, 4*T, 14*T, 9*T}: left gate [5*T, 5*T+10], right gate [19*T-10, 19*T]
+        std::vector<Rect> gates = {
+            {5.0f * T, 4.0f * T, 10.0f, 9.0f * T},
+            {19.0f * T - 10.0f, 4.0f * T, 10.0f, 9.0f * T}
+        };
+        cw.setExternalBlockers(gates);
+        assert(!cw.canOccupy({5.0f * T + 2.0f, 8.0f * T, 6.0f, 20.0f}, CollisionLayer::kPlayerSolid));
+
+        // Leftward push from inside must stop against the inner face of left gate (5*T + 10)
+        KinematicBody b;
+        b.pos = {8.0f * T, 13.0f * T - 14.01f};
+        b.vel = {-600.0f, 0.0f};
+        b.halfW = 10.0f; b.halfH = 14.0f;
+        ContactState cs;
+        bool hitLeftGate = false, hitRightGate = false;
+        for (int i = 0; i < 60; ++i) {
+            b.vel.x = -600.0f;
+            b.vel.y = std::min(680.0f, b.vel.y + 1650.0f * kDt);
+            cw.moveAndCollide(b, kDt, cs);
+            if (cs.hitLeft) hitLeftGate = true;
+        }
+        assert(hitLeftGate && b.pos.x - b.halfW >= 5.0f * T + 10.0f - 0.05f);
+        assert(b.pos.x < 6.0f * T);
+
+        // Raycast and sweepBox must also stop at the gate (no harpoon/ray escape)
+        RaycastHit gr = cw.raycast({8.0f * T, 10.0f * T}, {-1.0f, 0.0f}, 300.0f, CollisionLayer::kHarpoonSolid);
+        assert(gr.hit && std::fabs(gr.point.x - (5.0f * T + 10.0f)) < 0.5f);
+        SweepHit gs = cw.sweepBox({b.pos.x - 10.0f, b.pos.y - 14.0f, 20.0f, 28.0f}, {-200.0f, 0.0f}, CollisionLayer::kPlayerSolid);
+        assert(gs.hit && gs.endPos.x - 10.0f >= 5.0f * T + 10.0f - 0.05f);
+
+        // Rightward push must stop against inner face of right gate (19*T - 10)
+        for (int i = 0; i < 120; ++i) {
+            b.vel.x = 600.0f;
+            b.vel.y = std::min(680.0f, b.vel.y + 1650.0f * kDt);
+            cw.moveAndCollide(b, kDt, cs);
+            if (cs.hitRight) hitRightGate = true;
+        }
+        assert(hitRightGate && b.pos.x + b.halfW <= 19.0f * T - 10.0f + 0.05f);
+
+        // Clearing gates restores free passage through the old gate line
+        cw.clearExternalBlockers();
+        for (int i = 0; i < 110; ++i) {
+            b.vel.x = -600.0f;
+            b.vel.y = std::min(680.0f, b.vel.y + 1650.0f * kDt);
+            cw.moveAndCollide(b, kDt, cs);
+        }
+        assert(b.pos.x - b.halfW < 5.0f * T);
+        cw.clearDynamic();
+        assert(cw.canOccupy({5.0f * T + 2.0f, 8.0f * T, 6.0f, 20.0f}, CollisionLayer::kPlayerSolid));
+    }
 }
 
 void testCoreAndEventBus() {

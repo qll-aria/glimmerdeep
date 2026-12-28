@@ -74,6 +74,7 @@ void Game::updatePlaying(float dt) {
     }
 
     physics_.stepDynamicSolids(dt, [this](const std::string& f) { return pd_.hasWorldFlag(f); });
+    syncArenaPhysicsBlockers();
     for (auto& lv : room_.levers) {
         if (lv.flashTimer > 0.0f) lv.flashTimer = std::max(0.0f, lv.flashTimer - dt);
     }

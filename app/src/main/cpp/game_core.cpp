@@ -391,6 +391,7 @@ void Game::enterRoom(const std::string& roomId, int entryDir, float carryCoord) 
             ar.cleared = true;
         }
     }
+    syncArenaPhysicsBlockers();
     exitGraceTimer_ = (entryDir >= 0) ? 0.24f : 0.0f;
 
     float minExitCoord = 0.0f, maxExitCoord = 99999.0f;

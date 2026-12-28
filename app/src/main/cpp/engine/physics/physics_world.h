@@ -22,6 +22,12 @@ public:
     int addMovingSolid(const MovingSolid& solid);
     void addForceVolume(const ForceVolume& volume);
 
+    // External transient solid barriers (e.g. BattleArena light-gates while locked).
+    // Treated exactly like non-OneWay MovingSolids for bodies whose mask includes MovingSolid
+    // (blocks movement, ground/wall probes, canOccupy and raycast/sweepBox). Cleared per room.
+    void setExternalBlockers(const std::vector<Rect>& blockers);
+    void clearExternalBlockers();
+
     // Advance all MovingSolids (platforms, elevators, flag gates, crumble bridges) for one fixed step.
     void stepDynamicSolids(float dt, const std::function<bool(const std::string&)>& isFlagSet);
 
@@ -70,6 +76,7 @@ public:
 private:
     int toTile(float px) const { return static_cast<int>(std::floor(px / tileSize_)); }
     const MovingSolid* findSolid(int id) const;
+    const Rect* findExternalBlocker(const Rect& r) const;
     bool isSolidRectBlocked(const Rect& rect, uint32_t mask, int ignoreSolidId = -1) const;
     void moveStepSub(KinematicBody& body, Vec2 stepDelta, bool wasOnSlope, ContactState& contact) const;
 
@@ -79,6 +86,7 @@ private:
     const std::vector<TileType>* tiles_ = nullptr;
 
     std::vector<MovingSolid> solids_;
+    std::vector<Rect> externalBlockers_;
     std::vector<ForceVolume> volumes_;
     int nextSolidId_ = 1;
 };
