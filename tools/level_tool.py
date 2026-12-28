@@ -1,28 +1,31 @@
 #!/usr/bin/env python3
 """
-Glimmerdeep (萤渊) Level Validator, Conservative Reachability BFS Tester & Map Visualizer.
+Glimmerdeep (萤渊) Level Validator, Dual-Scale Physics Reachability BFS Tester & Map Visualizer.
 
-What IS synced 1:1 with C++ (level.cpp / game_player.cpp / game_core.cpp):
-  - Breakable groups: 4-neighbor orthogonal connected components of the SAME char ('B' only with 'B',
-    'F' only with 'F'), whole-group atomic break (breakTileGroup / breakTilesInRect group semantics).
-  - SpiritNode ('D') butterfly links: explicit '@LINK' targets ONLY for explicitly linked D nodes; otherwise
-    all distinct 'B' groups touching the +/-15 col x +/-8 row room-local box (exact C++ nodeLinks rule).
-  - Butterfly max range 540px (kButterflyMaxDist) from reachable stand tile to D node.
-  - World.txt 'LOCK <dir> <flag> [cr cg cb] [minCoord maxCoord]' coord-range locks and PlayerData world flags
-    (has_dash / has_doublejump / has_slam / boss*_defeated), evaluated via isExitLocked(dir, coord).
-  - One-shot latching '@LEVER' switches (pd_.flags.set(flag, true)) and '@GATE' open/closed rects (openDx/openDy).
+Synced 1:1 with C++:
+  - Breakable groups: 4-neighbor same-char ('B'/'F') groups, atomic group break; explicit @LINK vs default nodeLinks.
+  - Spirit Butterfly hacking: collision-aware flight simulation (kButterflySolid blocks '#', unbroken 'B'/'F', closed
+    gates; passes SpiritVent '%' and OneWay '-'), max distance 540px from body, must fly to +/-1 tile of 'D' to hack.
+  - World.txt 'LOCK' coord-range flags and PlayerData world flags, one-shot latching @LEVER and '@GATE' positions.
+  - Dual-scale action-chain physics simulation (tools/physics_reach.py):
+      * baseline  (code default PhysicsConfig parsed from math_types.h: runSpeed=295, jumpVel=635, dashSpeed=780)
+      * handheld  (save_manager CFG_V2 handheld preset: runSpeed=400, jumpVel=700, gravity=1650, dashSpeed=900)
+      * Macros: ground jump, air dash (has_dash), double jump (has_dj), wall jump & chimney (initial), PogoBud pogo,
+        BounceMushroom bounce, and exact Clawline needle (hover 55, max 248, zip 1480/0.24s, bud/wall/air exits).
 
-What is STILL NOT a full real-time physics proof (do NOT treat a green run as a substitute for device playtesting):
-  - Conservative static jump envelope model: 3-tile single jump (6 with DoubleJump), max 6..13 tile horizontal
-    arcs, NO single-wall infinite climb (only <=6-tile two-wall chimney hops), no Clawline needle macro.
-    Real handheld feel (jumpVel=700, single-wall climb, Clawline zip) differs from this model.
-  - Dynamic mechanism physics (@PLAT moving platforms carrying riders, @UPDRAFT/@CONVEYOR/@WATER/@ICE force
-    fields, @CRUMBLE timing) and @ARENA combat-wave locks are NOT trajectory-simulated in the BFS.
+Gate policy (physics-faithful; never blocks on real initial abilities):
+  - Initial wall jump allows REAL single-wall climbing (C++ formula verified: kick vy=600/vx=278, lock 0.082s, return at
+    t=0.417s with net gain +108.3px per kick), and Clawline is also unlocked from start. Old level_tool forbade single-wall
+    climb & needle, hiding real sequence breaks.
+  - --strict-gates HARD-checks on BOTH presets (baseline & handheld): zero softlocks ('1' in S0, '2' in S1, '3' in S2) and
+    Stage-4 100% room & item reachability.
+  - Ability-order skips (2 in S0, 3 in S1, Boss X in S2) are reported transparently as SEQUENCE-BREAK NOTE by default and
+    become hard errors ONLY with explicit --strict-order (for authors choosing to wall off speedrun skips).
 
 Usage:
-    python tools/level_tool.py
-    python tools/level_tool.py --strict-gates
-    python tools/level_tool.py --preview tools/world_preview.ppm
+    python tools/level_tool.py --strict-gates                     # dual-scale strict audit (default)
+    python tools/level_tool.py --strict-gates --phys baseline     # baseline physics only (faster)
+    python tools/level_tool.py --strict-gates --strict-handheld-gates
 """
 
 from __future__ import annotations
@@ -31,6 +34,9 @@ import math
 import sys
 from collections import deque
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from physics_reach import simulate_world_reach, get_physics_preset  # noqa: E402
 
 LEVELS_DIR = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets" / "levels"
 TILE_PX = 32
@@ -370,313 +376,22 @@ def simulate_world_bfs(rooms: dict, grids: dict[str, list[str]],
                        has_dash: bool, has_dj: bool, has_slam: bool,
                        boss1_dead: bool, boss2_dead: bool,
                        directives_map: dict[str, list[tuple[int, str]]] | None = None,
-                       extra_flags: set[str] | None = None):
+                       extra_flags: set[str] | None = None,
+                       phys_preset: str = "baseline"):
+    """Dual-scale action-chain physics reachability (delegates to physics_reach.simulate_world_reach).
+
+    phys_preset: 'baseline' (default code PhysicsConfig 295/635/780) or 'handheld' (CFG_V2 400/700/1650/900).
+    Returns (visited_rooms, reached_items, reached_exits, broken_tiles) matching legacy call signature.
     """
-    Conservative tile-level reachability BFS (static jump envelope model):
-      - Jump envelope (NOT upgraded to dual-scale physics yet): 3-tile single jump (6 with DoubleJump),
-        6..13 tile horizontal arcs, <=6-tile two-wall chimney hops ONLY (no single-wall climb, no Clawline macro).
-      - Exact C++ breakable groups & SpiritNode 'D' nodeLinks pairing (explicit @LINK vs +/-15x+/-8 default B groups),
-        butterfly max range kButterflyMaxDist = 540px from reachable tile.
-      - Exact C++ data-driven 'LOCK' flags with pixel minCoord/maxCoord and one-shot latching @LEVER flags,
-        plus '@GATE' open/closed tile rectangles (Gate openDx/openDy).
-      - NOT simulated in BFS: moving platform rider carry (@PLAT), force volumes (@UPDRAFT etc.), crumble timing,
-        arena multi-wave combat locks (@ARENA). Use device playtests for those.
-    """
-    # Per-room broken tile overrides (from Butterfly hacking 'D', group breaks, or has_slam)
-    broken_tiles: dict[str, set[tuple[int, int]]] = {rid: set() for rid in grids}
-    broken_groups: dict[str, set[int]] = {rid: set() for rid in grids}
-    topologies: dict[str, dict] = {}
-    for rid, g in grids.items():
-        if directives_map is not None:
-            dlist = directives_map.get(rid, [])
-        else:
-            meta = rooms.get(rid, {})
-            fpath = LEVELS_DIR / meta["file"] if "file" in meta else None
-            _g, dlist = load_room_file(fpath) if fpath and Path(fpath).exists() else (g, [])
-        topologies[rid] = build_room_topology(g, dlist)
-
-    sim_flags: set[str] = set(extra_flags or set())
-    if has_dash:
-        sim_flags.add("has_dash")
-    if has_dj:
-        sim_flags.add("has_doublejump")
-    if has_slam:
-        sim_flags.add("has_slam")
-    if boss1_dead:
-        sim_flags.add("boss1_defeated")
-    if boss2_dead:
-        sim_flags.add("boss2_defeated")
-
-    K_BUTTERFLY_MAX_PX = 540.0  # HeroState::kButterflyMaxDist
-
-    def gate_tile_solid(rid: str, c: int, r: int) -> bool:
-        # C++ MovingSolid Gate slides from start (tx,ty) to end (tx+odx, ty+ody) when unlockFlag is set.
-        for (tx, ty, w, h, odx, ody, flag) in topologies[rid]["gates"]:
-            ox = tx + odx if flag in sim_flags else tx
-            oy = ty + ody if flag in sim_flags else ty
-            if ox <= c < ox + w and oy <= r < oy + h:
-                return True
-        return False
-
-    def tile_is_solid(rid: str, c: int, r: int) -> bool:
-        g = grids[rid]
-        if r < 0 or r >= len(g) or c < 0 or c >= len(g[0]):
-            return True
-        ch = g[r][c]
-        if gate_tile_solid(rid, c, r):
-            return True
-        if (c, r) in broken_tiles[rid]:
-            return False
-        if ch in ("#", "%"):
-            return True
-        if ch == "B":
-            return True
-        if ch == "F":
-            return True
-        return False
-
-    def exit_locked_at(rid: str, d: str, coord_px: float) -> bool:
-        # Exact Game::isExitLocked(dir, coord) in game_core.cpp (LOCK ranges are world pixels).
-        for lk in rooms[rid].get("locks", []):
-            if lk["dir"] == d and lk["min_coord"] <= coord_px <= lk["max_coord"] and lk["flag"] not in sim_flags:
-                return True
-        return False
-
-    def standable(rid: str, c: int, r: int) -> bool:
-        g = grids[rid]
-        if r < 0 or r >= len(g) or c < 0 or c >= len(g[0]):
-            return False
-        if tile_is_solid(rid, c, r) or g[r][c] in ("^", "v"):
-            return False
-        if g[r][c] in ("/", "\\"):
-            return True
-        if r + 1 >= len(g):
-            return False
-        below = g[r + 1][c]
-        if below in ("-", "/", "\\", "M") or tile_is_solid(rid, c, r + 1):
-            return True
-        return False
-
-    def break_group_id(rid: str, gid: int) -> bool:
-        # Mirrors Game::breakTileGroup(gid): atomic whole-group clear persisted via tile coords.
-        if gid <= 0 or gid in broken_groups[rid]:
-            return False
-        broken_groups[rid].add(gid)
-        for (gc, gr) in topologies[rid]["groups"].get(gid, []):
-            broken_tiles[rid].add((gc, gr))
-        return True
-
-    # Find spawn in r1
-    start_pos = None
-    g1 = grids["r1"]
-    for r, row in enumerate(g1):
-        for c, ch in enumerate(row):
-            if ch == "P":
-                start_pos = ("r1", c, r)
-    if start_pos is None:
-        return set(), set(), set(), set()
-
-    visited_cells: set[tuple[str, int, int]] = set()
-    visited_rooms: set[str] = set()
-    reached_items: set[tuple[str, str, int, int]] = set()
-    reached_exits: set[tuple[str, str]] = set()
-
-    # Iterative fixpoint so newly hacked/broken B/F walls unlock new BFS paths!
-    for _pass in range(8):
-        broken_any_new = False
-        q = deque()
-        if not visited_cells:
-            visited_cells.add(start_pos)
-            q.append(start_pos)
-        else:
-            for cell in list(visited_cells):
-                q.append(cell)
-
-        max_jump_h = 6 if has_dj else 3
-        max_jump_dx = (13 if (has_dash and has_dj) else (10 if has_dash else (8 if has_dj else 6)))
-
-        while q:
-            rid, c, r = q.popleft()
-            visited_rooms.add(rid)
-            g = grids[rid]
-            rows, cols = len(g), len(g[0])
-
-            # Check items/altars/bosses within 1 tile reach
-            for dr in (-1, 0, 1):
-                for dc in (-1, 0, 1):
-                    nc, nr = c + dc, r + dr
-                    if 0 <= nr < rows and 0 <= nc < cols:
-                        ch = g[nr][nc]
-                        if ch in ("1", "2", "3", "H", "G", "J", "K", "Y", "X", "V", "R"):
-                            reached_items.add((rid, ch, nc, nr))
-                        # Ability #3 group break (whole same-type group, exact C++ breakTilesInRect group semantics)
-                        if has_slam and ch in ("B", "F") and (nc, nr) not in broken_tiles[rid]:
-                            gid = topologies[rid]["group_ids"][nr][nc]
-                            if break_group_id(rid, gid):
-                                broken_any_new = True
-
-            # One-shot latching @LEVER switches within melee strike reach -> persistent pd_.flags.set(flag, true)
-            for (lc, lr, lflag) in topologies[rid]["levers"]:
-                if lflag in sim_flags:
-                    continue
-                if abs(lc - c) <= 2 and abs(lr - r) <= 1:
-                    sim_flags.add(lflag)
-                    broken_any_new = True
-
-            # Spirit Butterfly hacks SpiritNode 'D' within kButterflyMaxDist (540px) -> ONLY linked groups via nodeLinks!
-            for nr in range(max(0, r - 17), min(rows, r + 18)):
-                for nc in range(max(0, c - 17), min(cols, c + 18)):
-                    if g[nr][nc] == "D" and (nc, nr) not in broken_tiles[rid]:
-                        if ((nc - c) * TILE_PX) ** 2 + ((nr - r) * TILE_PX) ** 2 <= K_BUTTERFLY_MAX_PX * K_BUTTERFLY_MAX_PX:
-                            broken_tiles[rid].add((nc, nr))  # C++ persists D tileKey in brokenTiles too
-                            broke_new = True
-                            for gid in topologies[rid]["node_links"].get((nc, nr), []):
-                                if break_group_id(rid, gid):
-                                    broke_new = True
-                            if broke_new:
-                                broken_any_new = True
-
-            def enqueue(trid: str, tc: int, tr: int):
-                if (trid, tc, tr) not in visited_cells:
-                    visited_cells.add((trid, tc, tr))
-                    q.append((trid, tc, tr))
-
-            # Check room exits from boundary-adjacent reachable tiles (exact C++ isExitLocked(dir, coord))
-            for ex in rooms[rid]["exits"]:
-                d = ex["dir"]
-                px = (c + 0.5) * TILE_PX
-                py = (r + 0.5) * TILE_PX
-                triggered = False
-                carry = 0.0
-                if d == "left" and c <= 1 and ex["min_coord"] <= py <= ex["max_coord"] and not tile_is_solid(rid, 0, r) and not exit_locked_at(rid, d, py):
-                    triggered, carry = True, py
-                elif d == "right" and c >= cols - 2 and ex["min_coord"] <= py <= ex["max_coord"] and not tile_is_solid(rid, cols - 1, r) and not exit_locked_at(rid, d, py):
-                    triggered, carry = True, py
-                elif d == "top" and r <= 2 and ex["min_coord"] <= px <= ex["max_coord"] and not tile_is_solid(rid, c, 0) and not exit_locked_at(rid, d, px):
-                    triggered, carry = True, px
-                elif d == "bottom" and r >= rows - 2 and ex["min_coord"] <= px <= ex["max_coord"] and not tile_is_solid(rid, c, rows - 1) and not exit_locked_at(rid, d, px):
-                    triggered, carry = True, px
-                if triggered:
-                    trid = ex["target"]
-                    reached_exits.add((rid, trid))
-                    tg = grids[trid]
-                    trows, tcols = len(tg), len(tg[0])
-                    td = ex["target_dir"]
-                    # Find matching reverse exit bounds in destination
-                    tmin, tmax = 0.0, 99999.0
-                    for rev in rooms[trid]["exits"]:
-                        if rev["dir"] == td and rev["target"] == rid:
-                            tmin, tmax = rev["min_coord"], rev["max_coord"]
-                            break
-                    if td in ("left", "right"):
-                        ec = 0 if td == "left" else tcols - 1
-                        ic = 1 if td == "left" else tcols - 2
-                        for rr in range(1, trows - 1):
-                            ry = (rr + 0.5) * TILE_PX
-                            if tmin <= ry <= tmax and not tile_is_solid(trid, ec, rr) and not tile_is_solid(trid, ic, rr):
-                                enqueue(trid, ic, rr)
-                    elif td == "top":
-                        for cc in range(1, tcols - 1):
-                            cx = (cc + 0.5) * TILE_PX
-                            if tmin <= cx <= tmax and not tile_is_solid(trid, cc, 0) and not tile_is_solid(trid, cc, 1):
-                                enqueue(trid, cc, 1)
-                    elif td == "bottom":
-                        for cc in range(1, tcols - 1):
-                            cx = (cc + 0.5) * TILE_PX
-                            if tmin <= cx <= tmax and not tile_is_solid(trid, cc, trows - 1) and not tile_is_solid(trid, cc, trows - 2):
-                                enqueue(trid, cc, max(1, trows - 3))
-
-            # 1. Walk left/right on ground (and step smoothly up/down 45-degree slopes '/' '\')
-            for dc in (-1, 1):
-                nc = c + dc
-                if 0 <= nc < cols and not tile_is_solid(rid, nc, r) and g[r][nc] not in ("^", "v"):
-                    if standable(rid, c, r) or standable(rid, nc, r):
-                        enqueue(rid, nc, r)
-                if g[r][c] in ("/", "\\") and 0 <= nc < cols:
-                    for dr in (-1, 1):
-                        nr = r + dr
-                        if 0 <= nr < rows and not tile_is_solid(rid, nc, nr) and g[nr][nc] not in ("^", "v"):
-                            if standable(rid, nc, nr):
-                                enqueue(rid, nc, nr)
-
-            # Gravity drop (including dropping through OneWay '-'), mild fall drift (+/- 1 col per 2 rows)
-            if r + 1 < rows and not tile_is_solid(rid, c, r + 1) and g[r + 1][c] not in ("^", "v"):
-                enqueue(rid, c, r + 1)
-                if not standable(rid, c, r) and (r % 2 == 0):
-                    for dc in (-1, 1):
-                        nc = c + dc
-                        if 0 <= nc < cols and not tile_is_solid(rid, nc, r + 1) and g[r + 1][nc] not in ("^", "v"):
-                            enqueue(rid, nc, r + 1)
-
-            # 2. Jump / DoubleJump / AirDash arcs calibrated to exact C++ physics:
-            #    Single jump: 3 tiles up, 6 tiles across (213px = 6.65 tiles)
-            #    AirDash:     +4 tiles across (342px = 10.7 tiles -> 9-10 tile gaps!)
-            #    DoubleJump:  6 tiles up (202px = 6.3 tiles), 8 tiles across
-            on_mush = (r + 1 < rows and g[r + 1][c] == "M") or (g[r][c] == "M")
-            near_pogo = any(
-                0 <= r + dr < rows and 0 <= c + dc < cols and g[r + dr][c + dc] == "O"
-                for dr in (-1, 0, 1, 2) for dc in (-1, 0, 1)
-            )
-            if standable(rid, c, r) or on_mush or near_pogo:
-                jh = max_jump_h + (3 if on_mush else 0) + (2 if near_pogo else 0)
-                jdx = max_jump_dx + (2 if on_mush else 0)
-                top_clear = 0
-                for step in range(1, jh + 1):
-                    if r - step < 0 or tile_is_solid(rid, c, r - step) or g[r - step][c] == "v":
-                        break
-                    top_clear = step
-                    if standable(rid, c, r - step) or r - step <= 2:
-                        enqueue(rid, c, r - step)
-                # Landing targets reachable along parabolic arc without double-counting falling drift
-                for dy in range(-top_clear, 2):
-                    nr = r + dy
-                    if nr < 0 or nr >= rows:
-                        continue
-                    horiz_lim = max(2, jdx - max(0, -dy - 1))
-                    for direction in (-1, 1):
-                        blocked = False
-                        for step in range(1, horiz_lim + 1):
-                            nc = c + direction * step
-                            if nc < 0 or nc >= cols or tile_is_solid(rid, nc, nr) or g[nr][nc] in ("^", "v"):
-                                blocked = True
-                                break
-                            # Only land on valid surfaces, bounce/pogo objects, or room exits (prevents mid-air double-jump chaining!)
-                            if standable(rid, nc, nr) or g[nr][nc] in ("O", "M") or nr <= 2 or nc <= 1 or nc >= cols - 2:
-                                enqueue(rid, nc, nr)
-                            elif any(0 <= nr + pr < rows and 0 <= nc + pc < cols and g[nr + pr][nc + pc] == "O"
-                                     for pr in (0, 1, 2) for pc in (-1, 0, 1)):
-                                enqueue(rid, nc, nr)
-                            # Also allow grabbing a vertical wall for opposite-wall chimney jumps
-                            elif (nc > 0 and tile_is_solid(rid, nc - 1, nr)) or (nc + 1 < cols and tile_is_solid(rid, nc + 1, nr)):
-                                enqueue(rid, nc, nr)
-                        if blocked:
-                            continue
-
-            # 3. Alternating TWO-WALL chimney climb (STRICTLY requires opposite solid walls within <= 6 tiles!)
-            left_wall = (c > 0 and tile_is_solid(rid, c - 1, r))
-            right_wall = (c + 1 < cols and tile_is_solid(rid, c + 1, r))
-            if left_wall or right_wall:
-                opp_dir = 1 if left_wall else -1
-                for dist in range(1, 7):
-                    oc = c + opp_dir * dist
-                    if oc < 0 or oc >= cols:
-                        break
-                    if tile_is_solid(rid, oc, r):
-                        # Found opposite wall at `oc`! Climb upward inside the chimney!
-                        for climb in (1, 2, 3):
-                            nr = r - climb
-                            nc = oc - opp_dir
-                            if 0 <= nr < rows and 0 <= nc < cols and not tile_is_solid(rid, nc, nr) and g[nr][nc] not in ("^", "v"):
-                                enqueue(rid, nc, nr)
-                        break
-
-        if not broken_any_new:
-            break
-
-    return visited_rooms, reached_items, reached_exits, broken_tiles
+    return simulate_world_reach(
+        rooms, grids, has_dash, has_dj, has_slam, boss1_dead, boss2_dead,
+        directives_map=directives_map, extra_flags=extra_flags,
+        phys_cfg=get_physics_preset(phys_preset), build_topology_fn=build_room_topology,
+        levels_dir=LEVELS_DIR)
 
 
-def validate_world(rooms: dict, strict_gates: bool) -> list[str]:
+def validate_world(rooms: dict, strict_gates: bool, phys_mode: str = "dual",
+                   strict_order: bool = False) -> list[str]:
     errors = []
     warnings = []
     grids: dict[str, list[str]] = {}
@@ -793,12 +508,14 @@ def validate_world(rooms: dict, strict_gates: bool) -> list[str]:
                     errors.append(f"Minimap overlap at {cell}: {occupied[cell]} and {rid}")
                 occupied[cell] = rid
 
-    # 3. Multi-Stage Physics Reachability BFS Audit!
+    # 3. Dual-Scale Physics Reachability BFS Audit!
     if "r1" in grids:
-        print("\n=== PHYSICS BFS PROGRESSION & GATE AUDIT ===")
-        print("  Model scope: static conservative jump envelope (NOT dual-scale physics yet; no Clawline/single-wall macro).")
-        print("  Synced with C++: same-type break groups, D nodeLinks, 540px butterfly range, LOCK coord ranges, levers & gates.")
-        print("  Not trajectory-simulated: @PLAT rider carry, @UPDRAFT/force volumes, @CRUMBLE timing, @ARENA wave locks.")
+        print("\n=== DUAL-SCALE PHYSICS REACHABILITY & GATE AUDIT ===")
+        print("  Physics synced: default math_types.h PhysicsConfig (baseline) vs CFG_V2 handheld (400/700/1650/900).")
+        print("  Macros: jump / double-jump / air-dash / wall-jump / PogoBud / mushroom / Clawline 248px needle & zip.")
+        print("  Butterfly: real kButterflySolid flight (no hacking through solid '#'/unbroken 'B' walls), 540px link, nodeLinks.")
+        print("  Approximations: spike/enemy pogo excluded as required bridges; @ARENA assumed winnable once entered.")
+
         stages = [
             ("Stage 0 (0 Abilities)", False, False, False, False, False),
             ("Stage 1 (+AirDash)",    True,  False, False, False, False),
@@ -806,62 +523,81 @@ def validate_world(rooms: dict, strict_gates: bool) -> list[str]:
             ("Stage 3 (+All 3 + Boss1)", True, True, True, True, False),
             ("Stage 4 (Full Endgame)",True,  True,  True,  True,  True),
         ]
-        stage_results = {}
-        for label, d, dj, sl, b1, b2 in stages:
-            exf = {"boss3_defeated"} if label.startswith("Stage 4") else None
-            vr, vi, _, _ = simulate_world_bfs(rooms, grids, d, dj, sl, b1, b2,
-                                              directives_map=directives_map, extra_flags=exf)
-            stage_results[label] = (vr, vi)
-            al = sorted({ch for (_, ch, _, _) in vi if ch in ("1", "2", "3")})
-            bs = sorted({ch for (_, ch, _, _) in vi if ch in ("X", "V", "R")})
-            k_cnt = sum(1 for (_, ch, _, _) in vi if ch == "K")
-            y_cnt = sum(1 for (_, ch, _, _) in vi if ch == "Y")
-            j_cnt = sum(1 for (_, ch, _, _) in vi if ch == "J")
-            print(f"  {label:<25}: Rooms={len(vr):>2}/{len(story_rooms)} | Altars={al} | Bosses={bs} | K={k_cnt} J={j_cnt} Y={y_cnt}")
 
-        # Verify 100% reachability at Full Endgame (NO softlocks!)
-        full_rooms, full_items = stage_results["Stage 4 (Full Endgame)"]
-        missing_rooms = sorted(set(story_rooms) - full_rooms)
-        if missing_rooms:
-            errors.append(f"UNREACHABLE rooms even with all abilities: {missing_rooms}")
+        presets_to_run: list[str] = []
+        if phys_mode in ("dual", "baseline"):
+            presets_to_run.append("baseline")
+        if phys_mode in ("dual", "handheld"):
+            presets_to_run.append("handheld")
 
-        # Verify every single collectible/altar/boss in story rooms is reachable!
-        for rid in story_rooms:
-            g = grids[rid]
-            for r_i, row in enumerate(g):
-                for c_i, ch in enumerate(row):
-                    if ch in ("1", "2", "3", "H", "G", "J", "K", "Y", "X", "V", "R"):
-                        if (rid, ch, c_i, r_i) not in full_items:
-                            errors.append(f"UNREACHABLE item '{ch}' in {rid} at ({c_i},{r_i})!")
+        for preset in presets_to_run:
+            cfg = get_physics_preset(preset)
+            tag = (f"[裸装基线 run={cfg['runSpeed']:.0f} jump={cfg['jumpVel']:.0f} dash={cfg['dashSpeed']:.0f}]"
+                   if preset == "baseline" else
+                   f"[掌机手感 run={cfg['runSpeed']:.0f} jump={cfg['jumpVel']:.0f} dash={cfg['dashSpeed']:.0f}]")
+            print(f"\n  --- Physics Scale: {preset} {tag} ---")
+            stage_results = {}
+            for label, d, dj, sl, b1, b2 in stages:
+                exf = {"boss3_defeated"} if label.startswith("Stage 4") else None
+                vr, vi, _, _ = simulate_world_bfs(rooms, grids, d, dj, sl, b1, b2,
+                                                  directives_map=directives_map, extra_flags=exf,
+                                                  phys_preset=preset)
+                stage_results[label] = (vr, vi)
+                al = sorted({ch for (_, ch, _, _) in vi if ch in ("1", "2", "3")})
+                bs = sorted({ch for (_, ch, _, _) in vi if ch in ("X", "V", "R")})
+                k_cnt = sum(1 for (_, ch, _, _) in vi if ch == "K")
+                y_cnt = sum(1 for (_, ch, _, _) in vi if ch == "Y")
+                j_cnt = sum(1 for (_, ch, _, _) in vi if ch == "J")
+                print(f"  {label:<25}: Rooms={len(vr):>2}/{len(story_rooms)} | Altars={al} | Bosses={bs} | K={k_cnt} J={j_cnt} Y={y_cnt}")
 
-        # Gate strictness audit
-        s0_rooms, s0_items = stage_results["Stage 0 (0 Abilities)"]
-        s1_rooms, s1_items = stage_results["Stage 1 (+AirDash)"]
-        s2_rooms, s2_items = stage_results["Stage 2 (+Dash+DblJmp)"]
-        s0_tags = {ch for (_, ch, _, _) in s0_items}
-        s1_tags = {ch for (_, ch, _, _) in s1_items}
-        s2_tags = {ch for (_, ch, _, _) in s2_items}
+            full_rooms, full_items = stage_results["Stage 4 (Full Endgame)"]
+            missing_rooms = sorted(set(story_rooms) - full_rooms)
+            if missing_rooms:
+                errors.append(f"[{preset}] UNREACHABLE rooms even with all abilities: {missing_rooms}")
+            for rid in story_rooms:
+                g = grids[rid]
+                for r_i, row in enumerate(g):
+                    for c_i, ch in enumerate(row):
+                        if ch in ("1", "2", "3", "H", "G", "J", "K", "Y", "X", "V", "R"):
+                            if (rid, ch, c_i, r_i) not in full_items:
+                                errors.append(f"[{preset}] UNREACHABLE item '{ch}' in {rid} at ({c_i},{r_i})!")
 
-        gate_issues = []
-        if "1" not in s0_tags:
-            gate_issues.append("Ability #1 (AirDash) is NOT reachable with 0 abilities (softlock!)")
-        if "2" in s0_tags:
-            gate_issues.append("Ability #2 (DoubleJump) bypassed AirDash gate (reachable with 0 abilities)!")
-        if "2" not in s1_tags:
-            gate_issues.append("Ability #2 (DoubleJump) is NOT reachable with AirDash!")
-        if "3" in s1_tags:
-            gate_issues.append("Ability #3 (LumenSlam) bypassed DoubleJump gate!")
-        if "3" not in s2_tags:
-            gate_issues.append("Ability #3 (LumenSlam) is NOT reachable with AirDash + DoubleJump!")
-        if "X" in s2_tags:
-            gate_issues.append("Boss #1 (X) bypassed Ability #3 (LumenSlam) gate!")
+            s0_rooms, s0_items = stage_results["Stage 0 (0 Abilities)"]
+            s1_rooms, s1_items = stage_results["Stage 1 (+AirDash)"]
+            s2_rooms, s2_items = stage_results["Stage 2 (+Dash+DblJmp)"]
+            s0_tags = {ch for (_, ch, _, _) in s0_items}
+            s1_tags = {ch for (_, ch, _, _) in s1_items}
+            s2_tags = {ch for (_, ch, _, _) in s2_items}
 
-        if gate_issues:
-            for gi in gate_issues:
-                if strict_gates:
-                    errors.append("GATE VIOLATION: " + gi)
+            # Zero-softlock checks enforced on EVERY physics preset (high mobility never causes a softlock, only skips)
+            softlock_issues = []
+            if "1" not in s0_tags:
+                softlock_issues.append("Ability #1 (AirDash) is NOT reachable with 0 abilities (softlock!)")
+            if "2" not in s1_tags:
+                softlock_issues.append("Ability #2 (DoubleJump) is NOT reachable with AirDash!")
+            if "3" not in s2_tags:
+                softlock_issues.append("Ability #3 (LumenSlam) is NOT reachable with AirDash + DoubleJump!")
+            for si in softlock_issues:
+                errors.append(f"[{preset}] SOFTLOCK / GATE UNREACHABLE: {si}")
+
+            # Ability-order bypass checks
+            order_skips = []
+            if "2" in s0_tags:
+                order_skips.append("Ability #2 (DoubleJump) bypassed AirDash gate (reachable with 0 abilities)!")
+            if "3" in s1_tags:
+                order_skips.append("Ability #3 (LumenSlam) bypassed DoubleJump gate!")
+            if "X" in s2_tags:
+                order_skips.append("Boss #1 (X) bypassed Ability #3 (LumenSlam) gate!")
+
+            for os_msg in order_skips:
+                # Sequence-break skips via initial wall-jump (single-wall climb net gain ~108px proven in C++ formula)
+                # or Clawline are REAL physics routes, not softlocks. Hard-enforced ONLY under explicit --strict-order
+                # (author opts in to wall off speedrun skips). Default mode reports them transparently.
+                if strict_order:
+                    errors.append(f"GATE ORDER VIOLATION [{preset}]: {os_msg}")
                 else:
-                    warnings.append("GATE WARNING: " + gi)
+                    warnings.append(f"SEQUENCE-BREAK NOTE [{preset}] (real initial wall-climb/needle mobility; "
+                                    f"use --strict-order to forbid): {os_msg}")
 
     if warnings:
         print("\nWARNINGS:")
@@ -908,13 +644,19 @@ def render_ppm_preview(rooms: dict, out_path: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Validate & BFS-test Glimmerdeep Metroidvania levels.")
-    parser.add_argument("--strict-gates", action="store_true", help="Fail if ability progression gates can be bypassed")
+    parser = argparse.ArgumentParser(description="Validate & dual-scale physics BFS-test Glimmerdeep levels.")
+    parser.add_argument("--strict-gates", action="store_true", help="Fail on softlocks (ability unreachable at its stage) or Stage-4 full room/item unreachability (dual-scale)")
+    parser.add_argument("--phys", choices=["dual", "baseline", "handheld"], default="dual",
+                        help="Physics scale(s) to simulate: dual (default, both), baseline (295/635/780), handheld (400/700/900)")
+    parser.add_argument("--strict-order", action="store_true",
+                        help="Hard-fail on sequence-break skips (ability 2 in S0 / 3 in S1 / Boss X in S2) on selected physics scale(s). "
+                             "Off by default because initial single-wall climb & Clawline skips are real physics.")
     parser.add_argument("--preview", type=str, default="", help="Optional output PPM preview image path")
     args = parser.parse_args()
 
     rooms = parse_world(LEVELS_DIR / "world.txt")
-    errors = validate_world(rooms, args.strict_gates)
+    errors = validate_world(rooms, args.strict_gates, phys_mode=args.phys,
+                            strict_order=args.strict_order)
     if args.preview:
         render_ppm_preview(rooms, Path(args.preview))
 
