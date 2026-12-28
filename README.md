@@ -66,4 +66,4 @@ python tools\run_engine_selftest.py
 & "$env:ANDROID_HOME\platform-tools\adb.exe" install -r "D:\RP6\glimmerdeep\app\build\outputs\apk\debug\app-debug.apk"
 ```
 
-> **自动门禁与版本管理**：`assembleDebug` 已通过 CMake 内置 `-Wall -Wextra -Wunused -Werror`（任何警告直接阻断编译）。项目自 2026-12-28 起使用 **Git** 管理，干净封板基线标签为 **`v1.0-foundation-seal`**；多 AI 协作请先开独立分支再合入，共享热点文件（`game.h`、`entities.h`、`content_registry.cpp`、`combat_pipeline.cpp` 等）合并纪律见 `AI_HANDOFF.md` §1.8。切勿运行 `build_and_run.ps1` 打扰用户游玩（它会强停并重启游戏）。
+> **自动门禁与版本管理**：`assembleDebug` 已通过 CMake 内置 `-Wall -Wextra -Wunused -Werror`（任何警告直接阻断编译）。项目自 2026-12-28 起使用 **Git** 管理（私有远端仓库：`https://github.com/qll-aria/glimmerdeep`，本地分支 `main`），干净封板基线标签为 **`v1.0-foundation-seal`**；多 AI 协作请先开独立分支再合入，共享热点文件（`game.h`、`entities.h`、`content_registry.cpp`、`combat_pipeline.cpp` 等）合并纪律见 `AI_HANDOFF.md` §1.8。切勿运行 `build_and_run.ps1` 打扰用户游玩（它会强停并重启游戏）。
