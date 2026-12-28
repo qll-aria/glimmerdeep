@@ -1,0 +1,32 @@
+# Gradle / Android Studio
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+
+# Build outputs
+build/
+app/build/
+.cxx/
+app/.cxx/
+
+# Native binaries & compiled objects (rebuilt by CMake)
+*.o
+*.so
+*.a
+*.apk
+*.aab
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local temp / backup noise
+*.tmp
+*.tmp_*
+*.bak

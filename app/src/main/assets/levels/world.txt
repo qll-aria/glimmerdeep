@@ -1,0 +1,85 @@
+# 《萤渊》GLIMMERDEEP v0.0 — 18 立体探索房间 (~55 屏大世界) + 试炼崖演武场
+# ROOM <id> <file> <biome> <mapX> <mapY> <mapW> <mapH> <Display Name>
+# EXIT <fromEdge:left|right|top|bottom> <targetRoom> <targetEntryEdge> [minCoord maxCoord]
+
+ROOM r1 r1_awakening_tree.txt forest 3 1 3 2 R1 醒光古树 · AWAKENING TREE
+EXIT right r2 left
+EXIT left r5 right
+EXIT top r8 right
+EXIT bottom r9 top
+
+ROOM r2 r2_moss_hollow.txt forest 6 1 2 1 R2 苔径浅窟 · MOSS HOLLOW
+EXIT left r1 right
+EXIT right r3 left
+EXIT bottom r4 top
+
+ROOM r3 r3_lumen_ravine.txt forest 8 1 2 2 R3 荧光涧谷 · LUMEN RAVINE
+EXIT left r2 right 0 460
+EXIT left r4 right 461 9999
+
+ROOM r4 r4_shadowwing_shrine.txt forest 6 2 2 1 R4 影翼祭坛 · SHADOWWING SHRINE
+EXIT right r3 left
+EXIT top r2 bottom
+
+ROOM r5 r5_fungal_shaft.txt fungal 1 1 2 3 R5 菌菇竖井 · FUNGAL SHAFT
+EXIT right r1 left 0 860
+EXIT right r16 left 861 9999
+EXIT bottom r6 top
+EXIT top r8 left
+
+ROOM r6 r6_crystal_corridor.txt crystal 1 4 3 1 R6 晶刺回廊 · CRYSTAL CORRIDOR
+EXIT top r5 bottom
+EXIT right r7 left
+EXIT bottom r15 top
+
+ROOM r7 r7_starlight_altar.txt crystal 4 4 2 1 R7 溯光圣坛 · STARLIGHT ALTAR
+EXIT left r6 right
+
+ROOM r15 r15_crystal_vault.txt crystal 1 5 3 1 R15 幽晶密窟 · CRYSTAL VAULT
+EXIT top r6 bottom
+
+ROOM r8 r8_shatter_sanctum.txt crystal 2 0 3 1 R8 裂辉古殿 · SHATTER SANCTUM
+EXIT left r5 top
+EXIT right r1 top
+
+ROOM r9 r9_abyss_vestibule.txt abyss 5 3 2 1 R9 深渊前厅 · ABYSS VESTIBULE
+EXIT top r1 bottom
+EXIT left r16 right
+EXIT right r10 left
+
+ROOM r16 r16_blighted_shortcut.txt abyss 3 3 2 1 R16 蚀脉回廊 · BLIGHTED SHORTCUT
+EXIT left r5 right
+EXIT right r9 left
+
+ROOM r10 r10_heart_sanctuary.txt abyss 7 3 2 1 R10 根心圣殿 · HEART SANCTUARY
+EXIT left r9 right
+EXIT right r11 left
+LOCK right boss1_defeated 1.00 0.25 0.45
+
+ROOM r11 r11_astral_bridge.txt astral 9 3 5 1 R11 星桥遗迹 · ASTRAL BRIDGE
+EXIT left r10 right
+EXIT top r12 bottom
+EXIT right r18 left
+
+ROOM r12 r12_hall_of_echoes.txt astral 12 2 2 1 R12 苍白回响之厅 · HALL OF ECHOES
+EXIT bottom r11 top
+EXIT left r17 right
+EXIT right r18 left
+EXIT top r13 bottom
+
+ROOM r17 r17_astral_vault.txt astral 10 2 2 1 R17 星穹藏玉库 · ASTRAL VAULT
+EXIT right r12 left
+
+ROOM r18 r18_star_observatory.txt astral 14 2 2 2 R18 古神观星台 · STAR OBSERVATORY
+EXIT left r12 right 0 480
+EXIT left r11 right 481 9999
+
+ROOM r13 r13_silkspire.txt astral 12 1 2 1 R13 织丝圣坛 · SILKSPIRE
+EXIT bottom r12 top
+EXIT top r14 bottom
+LOCK top boss2_defeated 0.95 0.35 0.68
+
+ROOM r14 r14_pantheon_crown.txt astral 11 0 4 1 R14 众神辉殿 · PANTHEON CROWN
+EXIT bottom r13 top
+
+ROOM r_cliff r_cliff_trial.txt astral -10 -10 1 1 试炼崖 · TRIAL CLIFF
