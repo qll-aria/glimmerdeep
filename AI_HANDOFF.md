@@ -353,7 +353,7 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
 | 项目概览 README | `D:\RP6\glimmerdeep\README.md` | 面向项目结构与常规构建 |
 | 历史审查与位移基准（已收编） | 原 `D:\RP6\review_report_*.md` / `movement_envelope_baseline_*.md` | 两份外部 `.md` 原文件已不在磁盘上；全部真伪核对与核心位移尺寸红线已直接收编在本文 **§3.2** 与 **§4.4** |
 | 引擎封板与拓展契约 | `D:\RP6\glimmerdeep\ENGINE_CONTRACT.md` | 引擎模块边界、新技能/新怪（原型链式配置）/新 Boss/新机关标准插槽与自动门禁说明（含 A~D 加固后口径） |
-| Git 基线与版本保护 | `D:\RP6\glimmerdeep`（`.git`，远端 `origin` = `https://github.com/qll-aria/glimmerdeep`，**私有仓库**）+ 标签 `v1.0-foundation-seal` | 原 `D:\RP6\glimmerdeep.zip` 与 `D:\RP6\backups\` 已由用户删除；回退参照用 `git show`/`git diff` 对照标签，**禁止擅自 reset/clean** |
+| Git 基线与版本保护 | `D:\RP6\glimmerdeep`（`.git`，远端 `origin` = `https://github.com/qll-aria/glimmerdeep`，**公开仓库**）+ 标签 `v1.0-foundation-seal` | 原 `D:\RP6\glimmerdeep.zip` 与 `D:\RP6\backups\` 已由用户删除；回退参照用 `git show`/`git diff` 对照标签，**禁止擅自 reset/clean** |
 | 织丝技能原型 HTML | `D:\RP6\prototypes\silk_skill_anim_proto.html` | 用户已确认的织丝 6 招效果参照，双击离线可开（**用户拍板保留，勿删**） |
 | 原型源码与打包器 | `D:\RP6\prototypes\silk_proto_src\` | `pack.py` 一键重打 HTML；做玄罡/星咏原型时复用此框架（**用户拍板保留，勿删**） |
 | 亦木美术素材 | `D:\RP6\亦木皮肤-RP6` | 用户提供的皮肤素材目录 |
