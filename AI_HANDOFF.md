@@ -2,7 +2,7 @@
 
 > **写给下一位接手本项目的 AI / 开发者。**
 > **⚡ 2026-12-28 地基封板更新**：引擎底层已重构（见 **[`ENGINE_CONTRACT.md`](./ENGINE_CONTRACT.md)**）：`GlimmerPhysics`（含斜坡/移动平台/力场/闸门）、`EventBus`（成员 `events_`）、`TimeController`（`time_`）、`HitInstance`/`HitTag`、`WorldFlagStore`、`PlayerData`（含灵泉测绘 `mappedRooms`）、`SaveManager`、`VfxSystem`、8 态 `HeroState` HSM、统一内容注册表（`game/data/content_registry.*`）均已到位；原 `game_combat.cpp` / `game_render.cpp` 已拆分为 `game/combat/{combat_pipeline,skills_silk,skills_aegis,skills_astral}.cpp`、`game/enemies/enemy_system.cpp`、`game/render/{world_renderer,hero_vfx_renderer,hud_renderer,debug_overlay}.cpp`，下方 §1 全部 RP6 手感与审美红线已逐条对照重构后源码核实 100% 保留。
-> **📌 状态校准（2026-12-28 二次源码核查）**：本文 §3~§6 已同步到重构后的真实代码状态——**原批次 B、批次 C 核心与「回灵泉刷新地图轮廓」在 C++ 侧均已实装，切勿按历史计划重做**。进地图扩房间前真正未做的前置工程项是 **`level_tool.py` 双标尺物理 BFS 升级**（见 §4.3）。
+> **📌 状态校准（2026-12-28 A~D 引擎加固批后更新）**：原批次 B、批次 C 核心与「回灵泉刷新地图轮廓」均已实装；**双标尺物理动作宏 BFS（`physics_reach.py`）、竞技场红光门真实碰撞、小怪行为原型参数化、Boss 弹幕契约已落地**（见 §4.2、§4.3），切勿按旧计划重做。进地图扩房间前剩下要实测的前置项是「**挑檐防爬最小尺寸实测**」（见 §4.4 第 2 条）与「样板房槽 3 实玩」。
 > 当前基线：**本地 Git 仓库** + 基线标签 **`v1.0-foundation-seal`**。行号随提交漂移，**定位请优先用函数名 / 常量名 / 特征代码串搜索**。
 >
 > **使用顺序**：先看 **§1 绝对红线**（违反任何一条都会被用户要求回滚）→ 看 **§1.8 多 AI 并行防冲突边界**（别把拆文件误当成完全独立模块）→ 再看 **§3 已完成对照** → 按 **§4 未做清单 / §5 推进计划** 派活。
@@ -92,7 +92,7 @@
 | `entities.h` | `SkillId` / `JadeId` / `EnemyType` 枚举在此（中间插入会重排全部序号，新增只准按契约追加到 `Count` 前） |
 | `game/data/content_registry.cpp` | `kSkillDefs` / `kEnemySpecs` / `kBossSpecs` / 灵印灵玉表都在这一份表里 |
 | `game/combat/combat_pipeline.cpp` | `executeSkill()` 大 `switch` 挂载点、`applyDamageModifiers`、`damageEnemy` 集中在此 |
-| `game/enemies/enemy_system.cpp` | 新小怪 AI（`updateEnemies`）和绘制（`renderEnemies`）都在这一个文件里 |
+| `game/enemies/enemy_system.cpp` | 仅当新增「全新 AI 行为原型」或「全新绘制皮肤」时才改；用现有 6 种原型加新怪只改 `entities.h`（枚举末尾加名）+ `content_registry.cpp`（1 行配置） |
 | `app/src/main/assets/levels/world.txt` | 新增/删除房间、`EXIT`、`LOCK` 元数据共用此文件 |
 | `CMakeLists.txt` | 新增独立 `.cpp` 源文件都要在这里登记（务必保留 `-Werror` 门禁行） |
 
@@ -135,7 +135,7 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
 ```
 - 离线编译现在已内置零警告门禁：`CMakeLists.txt` 对 `glimmerdeep` 目标强制 `-Wall -Wextra -Wunused -Werror`（删警告=构建直接失败）。
 - 自测脚本要求：掌机已通过 `adb` 连接、游戏进程未在运行（开着会拒绝运行，提示先关游戏）。自动交叉编译 `tools/engine_selftest.cpp`（强制 `-UNDEBUG` 开启断言、`-Werror`），推独立二进制到 `/data/local/tmp` 运行 6 套件，跑前后核对 `run-as` 读到的真实游戏存档哈希不变，并在 `finally` 里清理自己的临时二进制与测试存档目录。
-> **门禁边界（别误信绿灯）**：`level_tool.py --strict-gates` 已同步 C++ 的同类型裂墙分组、`nodeLinks` 灵蝶配对（540px 范围）、`LOCK` 坐标区间/标志、一次性拉杆与 `@GATE` 开关；但 **BFS 跳跃仍是旧保守静态模型**（单跳按 3 格、只支持 ≤6 格双墙烟囱跳、不支持单墙连爬、无飞针轨迹宏），且**不模拟** `@PLAT` 载人运动、`@UPDRAFT` 等力场物理与 `@ARENA` 波次锁房战斗。自测 6 套件测的是底层引擎/数据模块，不测 Boss 战与实战完整手感。**新地图/新机关上线前仍必须真机试玩验证。**
+> **门禁边界（别误信绿灯）**：`level_tool.py --strict-gates` 已升级为**双标尺物理动作宏仿真**（见 §4.3），硬查裸装基线与掌机手感两套物理下的**零软锁与终局 100% 房间/收集可达**，并真实模拟灵蝶碰撞飞行、分组破墙、拉杆闸门、`LOCK` 区间与非法指令 lint。边界：速通顺序偷跑默认作为 `SEQUENCE-BREAK NOTE` 提示（需封死时加 `--strict-order` 硬查）；`@ARENA` 战斗难度、下劈尖刺/借怪微操、`@CRUMBLE` 精确帧时机、掌机疾跑 R2 1.30× 峰值极限不在离线模型内；自测套件测底层模块与契约断言，不测 Boss 战完整实战。**新地图/新机关上线前仍必须槽 3 真机试玩验证。**
 
 ### 2.3 RP6 掌机自动化注入要点（实测踩坑总结）
 - **键位（当前掌机为 Nintendo 布局）**：Jump B = `97`、Slash Y = `100`、Skill1 X = `99`、Heal A = `96`、L1 = `102`、R1 = `103`、Start = `108`、Select = `109`。
@@ -201,7 +201,7 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
 ## 4. 将要做、还没做什么（待办清单与精确锚点，已按 2026-12-28 重构后代码校准）
 
 用户的大方向（已拍板，继续有效）：
-1. 进地图扩房间前把校验工具补齐：裂墙/门锁/房间计数的 C++ 元数据化与灵泉测绘地图已做完，**当前真正的前置工程项是把 `level_tool.py` 的物理 BFS 升级为「双标尺」**（§4.3）；
+1. 关卡元数据化、灵泉测绘与**双标尺物理动作宏 BFS（§4.3）均已落地**；进地图扩房间前剩下的前置实测项是**挑檐防爬最小尺寸真机/沙盒标定**（§4.4 第 2 条）与 1 个样板改造区实玩；
 2. 大地图「**回灵泉才刷新大地图轮廓**」与「宝物只报数量 N/M」已实现，仅剩大地图专用标记图标（灵泉/已杀 Boss/已开捷径）未按三类收束绘制（见 §4.4 第 1 条末尾）；
 3. **不动灵诀逻辑、不加新招、不动 22 灵诀点总账**（除非用户明确解除冻结）；关卡变难靠**地图藏物、地形关卡设计、小怪组合与 Boss 关设计**（用户诉求：地图太简单太小、通关太容易）；
 4. 灵诀后续如升级只做表现层，且必须「先电脑原型给用户看 → 确认后再装机」。
@@ -215,7 +215,7 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
      - 写了 `@LINK nc nr wc wr` 的 `D` **只破**其显式链接的组（`explicitLinkedNodes` 中的节点不走默认配对）；`@LINK` 若目标不是 `B`/`F`（`gid==0`）会被 C++ 静默丢弃并退回默认配对——现在 `level_tool.py` 会把这种写法直接判为错误。
      - 没写 `@LINK` 的 `D` 默认链接 **`±15` 列 × `±8` 行范围内接触到的所有 `B` 墙组**（整组破，不只破框内那几块），全局 720px 盲破兜底已彻底删除。
      - `D` 被骇入后其自身坐标也写入 `brokenTiles`；重进房 `loadRoom` 会对已骇入 `D` 回溯重开关联 `B` 组。
-   - `tools/level_tool.py` **已同步**：`build_room_topology()` 与 `break_group_id()` 使用与上述完全相同的分组、`nodeLinks` 规则（含 `@LINK` 覆盖默认规则、540px `kButterflyMaxDist` 灵蝶距离、按 `D` 持久化断点修复点逻辑）。
+   - `tools/level_tool.py` **已同步**：`build_room_topology()` 与破组逻辑使用完全相同的分组、`nodeLinks` 规则；且**灵蝶骇入已改为模拟真实 `kButterflySolid` 碰撞飞行**（穿 `%` 和 `-`，但**不能隔着 `#` 或未破 `B`/`F` 隔墙遥控 hack**——旧脚本 540px 直线隔山打牛是错的，已修正并配单元测试）。
 
 2. **门锁 `LOCK` 元数据（已做）**
    - `world.txt` 中 r10、r13 使用 `LOCK <dir> <flag> [cr cg cb] [minCoord maxCoord]`（注意 `1.00 0.25 0.45` 是 RGB 颜色，坐标区间是像素单位、可选，缺省 `0..99999`）。
@@ -233,23 +233,30 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
    - `HitTag`（`LightSlash/HeavyMelee/Skill/AerialMelee/BreakShield/ParryReflect/RawInternalBurst/SelfDedup`）与 `damageEnemy(..., uint32_t hitTags)` 在 `combat_pipeline.cpp` 集中判断：`BreakShield` 统一 `e.shielded = false`，不再有十几处散落置 false。
    - 抗性/韧性：`e.maxPoise > 1 && !e.indestructible` 的小怪引入 `poise`——重型/技能/弹反/破盾类标签命中会重置韧性（防被高伤无限攒破防），轻击扣 `poise`、攒空才给 `0.22s` 硬直。
    - **唯一保留的小尾巴**：`skills_silk.cpp` 千丝穿刺 `pathBox` 路径段仍有 1 处直接写 `e.shielded = false`（其余技能已走标签）。因用户有「灵诀逻辑冻结」红线，**不要为改这行去动灵诀效果**；以后用户明确允许整理灵诀代码时再考虑统一成 `HitTag::BreakShield`。
+4. **小怪行为原型参数化（2026-12-28 C 批已做 ✅）**：`EnemySpec`（`content_registry.h`）新增 `behavior`（6 种 `EnemyBehavior` 原型）、`visual`（7 种 `EnemyVisual` 皮肤）与 `customColors` 换色开关及具名 `constexpr` 构建器；`updateEnemies` 按 `spec.behavior`、`renderEnemies` 按 `spec.visual` 驱动，`SporeTurret` 与 `PracticeTurret` 合并为同一 `Turret` 原型（各自 spec 参数保证原行为 1:1）。内置 7 种怪参数已用自测断言锁死防漂移。**以后加常规新怪不改 `enemy_system.cpp`**（只需 `entities.h` 枚举末尾加 1 个名字 + `content_registry.cpp` 加 1 行 `.withXxx(...)`），配方见 `ENGINE_CONTRACT.md` §2。
+5. **竞技场红光门真实碰撞（2026-12-28 A 批已做 ✅）**：`PhysicsWorld` 新增 `externalBlockers_`（`setExternalBlockers`，参与 `moveAndCollide` 全方向/探墙/落地/撞顶、`canOccupy` 与 DDA `raycast`）；`Game::syncArenaPhysicsBlockers` 在竞技场激活未清场时注册与绘制完全一致的左右 10px 红光门碰撞盒（进房、每帧玩家 tick 前、竞技场更新后三处同步，清场/离房自动清空）。人和场内怪都走同一物理，谁也穿不出去，飞针射线也射不过光门（自测有专项断言）。
+6. **Boss 物理与弹幕现状精确校准（2026-12-28 代码核实 + D 批契约）**：
+   - 更正旧文档「三大 Boss 未接物理」的粗略说法：`BossBlighthorn::update`（`boss.cpp:220`）与 `BossVespera::update`（`bosses_extra.cpp:200`）**已调用 `physics.moveAndCollide` 做本体碰撞**；只有悬浮 Boss `BossSolaria` 参数标 `/*physics*/` 走自身浮游轨迹。
+   - 所有经 `cb.spawnProjectile` 发出的 Boss 抛射弹均已统一走 `updateProjectiles` 的连续 DDA `raycast` 撞墙；Boss 自管弹幕（冲击波/落晶/突刺/回旋镖/剑雨/光矛墙/激光）是刻意场地机制，`boss.h` 已写明契约禁止画蛇添足加撞墙即散，并提供未来自管直线弹专用的 `stepContinuousBolt` 防穿工具（自测已覆盖高速薄墙防穿断言）。
 
-### 4.3 进地图前真正的头号前置工程：升级 `tools/level_tool.py` 为双标尺物理 BFS（仍未做）
-- **已完成的工具同步（不要再重写）**：分组墙、`nodeLinks` 灵蝶配对、`LOCK` 像素区间与世界标志、`@LEVER`/`@GATE` 开关与静态指令合法性/隐藏丢包 lint 已同步进 `level_tool.py`；全局 Boss 数检查已允许 `>3` 扩展 Boss（但仍要求核心 3 Boss 齐全）。
-- **用户已拍板的双标尺定义**：
-  - **标尺 ①（主路可达保底）**：代码默认裸装物理 `runSpeed=295, jumpVel=635, dashSpeed=780`，不带灵玉加成，按对应进度节点的能力集验证：**新档主线能一路打到通关**（所有必经房间出口、3 个能力祭坛、Boss、关键灵泉可达）。
-  - **标尺 ②（防逃课上限）**：掌机物理 `runSpeed=400, jumpVel=700, dashSpeed=900` + 疾行御影玉（移速 `×1.15`、冲刺 CD `×0.70`）+ 当前/满配能力 + **飞针/墙跳/pogo/灵苞组合**，验证：能力锁门不能被无该能力的玩家跳过、藏物密室不能被非预期路线提前白嫖（**刻意设计的飞针跑酷房除外，由房间标签豁免**）。
-- **`level_tool.py` BFS 当前仍未修的物理失真点**（搜 `simulate_world_bfs` 定位）：
-  1. **单墙连爬被禁用**：只允许「≤6 格宽双墙烟囱交替跳」；而真实游戏开局自带无限单墙蹬墙跳（连爬约 `240~254 px/s`）。
-  2. **单跳净高按 3 格写死**（`max_jump_h = 6 if has_dj else 3`）：真实单跳满跳是 **3.8 格（默认）/ 4.6 格（掌机）**，脚本会把掌机玩家裸跳能上 4 格台误判为需二段跳。
-  3. **完全没有建模开局自带的丝线飞针**：空针牵引一跳平跨 **16.5 格（默认）~ 20.8 格（掌机+疾行玉）**，满配「跳+二段+空针+空冲」极限跨 **24.7 ~ 33 格**；旧 BFS 水平最大只给 6~13 格。
-  4. **没建模长按 R2 疾跑 1.30× 及空中疾跑惯性**（标尺②掌机疾跑峰值 `400×1.15×1.30 = 598 px/s`）。
-  5. **动态机关未做轨迹仿真**：`@PLAT` 移动平台载人、`@UPDRAFT` 等力场抬升、`@CRUMBLE` 时机、`@ARENA` 多波次战斗锁门不进 BFS（目前关卡里 `@` 指令摆放数为 0，真正用它们做机关房时此项必须补模型或强制真机验证）。
-- **推荐实现方式与纪律**：
-  - 写离散动作宏/轨迹积分器（`dt=1/120`，用与 `game_player.cpp` 相同的积分与 `GlimmerPhysics` AABB 碰撞，或用 NDK/WASM 直接复用 C++ 物理代码做校验器，杜绝两套物理再次漂移）。
-  - 先对**未改动的当前 18 房**分别跑标尺①和标尺②，输出一份《当前 18 房双标尺差异报告》给用户看，**先只出报告不要擅自改现有 18 房地形**。
+### 4.3 `tools/level_tool.py` 双标尺物理动作宏 BFS —— ✅ 已完成（2026-12-28 B 批）
+- **实现位置**：核心引擎在 `tools/physics_reach.py`（独立模块，带几何版本缓存避免多轮破墙 fixpoint 重算），`level_tool.py` 的 `simulate_world_bfs` 委托调用；离线单元测试在 `tools/test_level_tool_sync.py`（8 套件，纯电脑运行：`python tools/test_level_tool_sync.py`）。
+- **两套物理标尺（参数来源已对齐源码，不是手抄跳跃高度）**：
+  - **标尺 ① `baseline`（裸装基线）**：直接从 `app/src/main/cpp/math_types.h` 解析 `struct PhysicsConfig` 默认浮点字段（`runSpeed=295, jumpVel=635, gravity=1650, dashSpeed=780`，二段 `doubleJumpVel=715`、冲刺时长 `0.165` 等共享）。
+  - **标尺 ② `handheld`（掌机手感）**：按 `save_manager.cpp` 的 `CFG_V2` 映射覆盖为 `runSpeed=400, jumpVel=700, gravity=1650, dashSpeed=900`（对应掌机设置 `CFG_V2 400 700 1650 900`），其余参数与基线共享。**未建模 R2 长按疾跑 1.30× 峰值与疾行玉乘区**（保守取基础跑速，偏稳健）。
+- **动作宏与状态规则（按 `game_player.cpp` / `skills_silk.cpp` 源码逐条对齐）**：
+  - 以「地面可站立格（落地刷新二段跳与冲刺）+ 贴实心墙格（带 1 位 `dj_avail` 二段剩余标记）」为 BFS 姿态节点，预积分动作宏模板再应用到房间做位掩码碰撞截断：单跳、二段跳、空中冲刺（有 AirDash 才可用）、**初始墙跳与单墙连爬**、灵苞 `O` 下劈 pogo、弹跳菇 `M` 反弹、以及**完整飞针宏**（水平发射、伸针 55 悬停、248px 最大射程、1480 牵引上限 0.24s、灵苞/钩怪出口 `(dir*155,-445)` 刷新双资源、撞墙出口 `(0,8)` 只刷冲刺、空放出口 `(dir*175,-45)` 不刷资源）。
+  - **刻意保守不做为必经路径**：下劈尖刺 `^` pogo、借移动小怪当踏板（保证离线找出的路线是免伤稳健路线，不靠极限微操）。
+  - **新机关**：灵蝶真实碰撞飞行 hack（不穿 `#`/`B`/`F`）；分组破墙/`nodeLinks`、`LOCK` 像素区间、`@LEVER` 锁存开关与 `@GATE` 开闭位置已进仿真；`@UPDRAFT` 风柱内抬升+刷新冲刺并在柱顶按 `-360` 飞出已建模；`@PLAT` 用平台上方可站立格连通两端近似载人；`@ARENA` 进入内触发区后乐观视为可通关写入 `clearFlag`（**不测战斗难度**）；`@CRUMBLE` 帧时机近似为可站立。
+- **门禁用法与策略（重要——别再照旧门禁口径误判）**：
+  - `python tools/level_tool.py --strict-gates`：在两套标尺下**都硬查**「零软锁（祭坛 `1` 在 S0、`2` 在 S1、`3` 在 S2 可达）+ Stage 4 全部 18 故事房可达 + 全收集品/祭坛/Boss 可达」，外加几何对称、非法指令 lint 与 `mapChar` 重复检查。
+  - **速通偷跑（sequence break）默认是 `SEQUENCE-BREAK NOTE` 提示，不是报错**：物理上用 C++ 公式独立验证过初始墙跳（`vy=600, vx=278`、锁定 `0.082s`、`airAccel=2000`、顶点重力 `0.58`）踢出再拉回墙面只需 `t≈0.417s`，**每次回墙净上升 108.3px（约 3.4 格）**——**开局单墙连爬在真实物理里就是成立的**，飞针空放也是开局自带；关卡按默认参数设计的部分高台/墙体会被这些初始能力越过属于真实速通自由度。若你想专门砌墙封死某段近路，验收时用 `python tools/level_tool.py --strict-gates --strict-order`（会把 `2` 在 S0、`3` 在 S1、`X` 在 S2 这三条顺序偷跑也判为硬错误；`--phys baseline|handheld|dual` 可指定单套或双套标尺）。
+- **当前 18 房双标尺实测报告摘要（2026-12-28 实测，未改动任何现有房间砖块）**：
+  - **标尺①裸装基线**：S0 达 8 房、只拿祭坛 `['1']`；S1（+AirDash）达 10 房、祭坛 `['1','2']`；S2（+二段跳）达 11 房、祭坛 `['1','2','3']`；S3（+破印+Boss1）达 17 房、Boss `['V','X']`；S4 满能力 **18/18 房、全部祭坛与全收集 0 缺失**。6 条主线能力顺序在裸装下全部守住、零软锁。
+  - **标尺②掌机手感（400/700/900）**：零软锁、Stage 4 **18/18 房与全收集 0 缺失**；但会报 `SEQUENCE-BREAK NOTE`：**能力 `3`（LumenSlam，在 `r8`）可在 Stage 1（仅 AirDash、无二段跳）经 `r5` 高台/墙跳组合从 `r5` 顶出口进入 `r8` 提前拿到**。
+  - **给用户的决策点（不擅自改关）**：如果你希望掌机玩家也不能提前偷跑进 `r8` 拿能力 3，可以在 `r5` 通往 `top` 出口的高台路径加挑檐/高差或实体门锁（不要用 `LOCK has_slam` 去锁能力 3 自身——应锁其它进度旗标或用几何挑檐封爬墙点，具体改法等你拍板再动）。另注意：关于旧文档「关卡设计者只允许 ≤6 格烟囱跳」的说法已过时，砌墙时按「单墙连跳 3.4 格/次」计算真实爬升能力。
 
-### 4.4 地图与大地图改造（批次 B/C++ 已完成；双标尺物理校验落地后推进扩图）
+### 4.4 地图与大地图改造（批次 B/C++ 与双标尺工具已就绪，接下来是挑檐实测与样板房）
 1. **「回灵泉才刷新大地图轮廓」机制（✅ 已实装；仅剩图钉/图标细化未做）**
    - **已实装的规则与代码位置**（`game/data/player_data.cpp` + `ui_map.cpp`）：
      - 三集合分离：`visitedRooms`（到过）、`mappedRooms`（已绘入大地图）、`pendingMapRooms`（野外走过但尚未回泉测绘）。`recordRoomVisited(roomId, autoMapImmediate)` 中 **`r1` 出生房立即测绘**，其他新房进 `pendingMapRooms`。
@@ -273,7 +280,7 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
    - **灵苞 `O` 是「三位一体借力点」**：既是下劈 pogo 点（弹 3.1 格 + 刷新二段/空冲）、又是飞针钩点（拉过去 + 1.9 格空翻 + 刷新技能）、又是溯光猛击 Bash 锚点。3~5 格间距成串摆 `O` 等于搭空中无限接力天梯——跑酷房刻意这么设计很好，**封锁线外侧千万别随手摆 `O`**。
 4. **地图扩充 / 改关卡文件时的同步纪律**
    - `app/src/main/assets/levels/*.txt` 是由 `tools/build_world_v2.py`（12-26 生成）产出的，目前两者时间戳一致。**改关卡前先定好改哪边**：如果直接手改 `assets/levels/r*.txt` 和 `world.txt`，就**绝不要再跑 `build_world_v2.py`**（会把手改覆盖掉）；最好把修改同步回生成脚本，或者明确弃用生成脚本改为手工维护 txt 并在 README/本文档注明。
-   - **改完必跑 `level_tool.py --strict-gates`** 检查：每行无空格（分组破墙与 `LOCK` 已同步，但 BFS 跳跃仍是旧保守模型，非双标尺全保证）（用 `.` 或 `#`）、各行等宽、左右/上下出口 `EXIT` 双向对称且 `minCoord/maxCoord` 区间对齐、`B/F` 封口与门洞连通正确。
+   - **改完必跑 `level_tool.py --strict-gates`** 检查：每行无空格（用 `.` 或 `#`）、各行等宽、左右/上下出口 `EXIT` 双向对称且 `minCoord/maxCoord` 区间对齐、`B/F` 封口与门洞连通正确；双标尺零软锁与终局全收集由脚本硬查，若你想确保某能力门连初始墙跳/飞针也偷跑不了，再加 `--strict-order` 验收。
    - **古玉匣 `Y` 与奖励表绑定**：`level.cpp` 的 `roomJadeReward(roomId)`（用函数名搜） 目前按**房间 ID** 映射 12 枚灵玉（`r1,r2,r3,r4,r5,r7,r15,r8,r9,r16,r11,r17` 各 1 个 `Y`）。未映射房间现在返回 `JadeId::Count`（**不发灵玉，只转化为回血回灵**）。如果你在**新房间**放了 `Y`，**必须同时**：① 在 `roomJadeReward` 加上该房间→灵玉映射（且不能和别的 `Y` 房重复发同一枚，除非设计重复转化）；② 同步更新 `game/data/content_registry.cpp` 的 `kJadeDefs` 中那枚灵玉的 `clue` 线索文案（唯一维护表）；③ 注意**同一房间不要放 2 个发不同灵玉的 `Y`**（当前 `roomJadeReward` 一房只对应一枚玉，同房 2 个 `Y` 会发同一枚，第二个变重复转化）。若未来要做「一房多玉匣或自由摆放玉匣」，把灵玉 ID 显式编码进关卡字符或 `(room,c,r)` 映射表并连同 `level_tool.py` 一起改。
    - **收集品坐标 UID 特性**：`J/H/G/Y/K` 的 UID 是 `房间_tag_c_r`。挪动旧收集品位置会让旧位置 UID 消失、新位置 UID 变成未捡（老档会在新位置再刷一个）。`maxHp_` 已有 12 上限钳制不会无限刷血，但**正式改地图前提醒用户备份存档**，测试依然只在槽 3 做。
 5. **小怪生态与 Boss 精细化（在批次 C + 地图新标尺之后）**
@@ -320,8 +327,8 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
 - **剩余唯一代码小尾巴**：`skills_silk.cpp` 千丝穿刺路径 1 处直写 `shielded = false`（受灵诀逻辑冻结保护，未用户许可不动）。
 - **建议真机回归（只验不改）**：调试用「引擎调试视图」+ 试炼崖木桩观察击退不卡墙、定身落地且丝茧同步、轻击高韧性怪不无限硬直；Boss 削韧架构（§1.6）未变。
 
-### 阶段 3：双标尺校验落地 + 挑檐实测 —— 地图规则准备就绪（3A/3B 未做，3C 已做 ✅）
-- **3A. `level_tool.py` 双标尺升级**（§4.3，**未做**）：先出《当前 18 房双标尺差异报告》给用户看，不改现有 18 房。
+### 阶段 3：双标尺校验落地 + 挑檐实测 —— 地图规则准备就绪（3A/3C 已做 ✅，仅剩 3B 挑檐实测未做）
+- **3A. `level_tool.py` 双标尺升级**（§4.3，**已完成 ✅**）：`physics_reach.py` + `--strict-gates` 双标尺零软锁/全收集硬门禁已落地，当前 18 房实测报告摘要与 `r8` 能力 3 偷跑提示见 §4.3（未改现有关卡地形，是否封偷跑近路由用户拍板）。
 - **3B. 挑檐极限防爬实测**（§4.4 第 2 条，**未做**）：定下全图挑檐最小规格并回填到本文 §4.4 第 3 条。
 - **3C. 回灵泉刷新大地图轮廓**（**已实现 ✅**，仅做真机回归确认）：
   - 验收点：新探非 `r1` 房间不回灵泉时大地图轮廓不提前点亮、地图标题显示「待回灵泉绘入」；回灵泉调息后点亮且重进游戏读档保持；旧档载入地图不丢已探索轮廓；详图仍不剧透暗门颜色与宝物坐标。
@@ -329,7 +336,7 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
 
 ### 阶段 4：地图样板改造 → 用户试玩认可 → 分批推广 —— 真正解决「地图小、太简单、通关太容易」
 - **第 1 步（单区样板）**：选 1 个区域（建议 2~4 个相邻房间）做立体化与藏物样板：能力锁高台（≥5 格 / ≥11 格净高差 + 挑檐）、飞针跑酷奖励线（刻意用 `O` 灵苞串时明确是设计允许）、分组裂墙/灵蝶解谜、锁门捷径回环、小怪组合（盾+远程+飞行）与藏物暗室（不标坐标，只报 N/M）。
-- **第 2 步（样板验收）**：须待 §4.3 **3A 双标尺物理 BFS 落地后**，用真双标尺 BFS 验证全过（标尺①裸装主路 100% 可达；标尺②非预期逃课路线被封死）+ 用户在掌机上亲自试玩样板，确认难度与手感。3A 未落地前不得拿当前旧保守 BFS 绿灯冒充双标尺验收。
+- **第 2 步（样板验收）**：用已落地的双标尺 BFS 验证（`level_tool.py --strict-gates` 双标尺零软锁与全收集绿；对刻意封锁的能力密室/捷径加跑 `--strict-order` 验证不被单墙连跳/飞针偷跑）+ **用户在掌机上亲自用槽 3 试玩样板**，确认难度与手感。离线 BFS 绿灯不能替代真机试跳。
 - **第 3 步（分批推广）**：按区域分批推广到全图（需要扩房间数量时同步维护 `world.txt`、房间 txt 与生成脚本策略、检查 `roomJadeReward` 与灵玉线索、`storyRoomCount` 自动适配新房数）。
 - **全程红线**：不改灵诀逻辑/点数；不改飞针/瞬移/疾跑手感；测试只用槽 3；每完成一个大区块单独汇报给用户。
 
@@ -345,7 +352,7 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
 | 本交接文档 | `D:\RP6\glimmerdeep\AI_HANDOFF.md` | 最新状态以本文 + 当前代码为准 |
 | 项目概览 README | `D:\RP6\glimmerdeep\README.md` | 面向项目结构与常规构建 |
 | 历史审查与位移基准（已收编） | 原 `D:\RP6\review_report_*.md` / `movement_envelope_baseline_*.md` | 两份外部 `.md` 原文件已不在磁盘上；全部真伪核对与核心位移尺寸红线已直接收编在本文 **§3.2** 与 **§4.4** |
-| 引擎封板与拓展契约 | `D:\RP6\glimmerdeep\ENGINE_CONTRACT.md` | 引擎模块边界、新技能/新怪/新 Boss/新机关标准插槽与自动门禁说明（与本文 §4 剩余清单口径一致） |
+| 引擎封板与拓展契约 | `D:\RP6\glimmerdeep\ENGINE_CONTRACT.md` | 引擎模块边界、新技能/新怪（原型链式配置）/新 Boss/新机关标准插槽与自动门禁说明（含 A~D 加固后口径） |
 | Git 基线与版本保护 | `D:\RP6\glimmerdeep`（`.git`，远端 `origin` = `https://github.com/qll-aria/glimmerdeep`，**私有仓库**）+ 标签 `v1.0-foundation-seal` | 原 `D:\RP6\glimmerdeep.zip` 与 `D:\RP6\backups\` 已由用户删除；回退参照用 `git show`/`git diff` 对照标签，**禁止擅自 reset/clean** |
 | 织丝技能原型 HTML | `D:\RP6\prototypes\silk_skill_anim_proto.html` | 用户已确认的织丝 6 招效果参照，双击离线可开（**用户拍板保留，勿删**） |
 | 原型源码与打包器 | `D:\RP6\prototypes\silk_proto_src\` | `pack.py` 一键重打 HTML；做玄罡/星咏原型时复用此框架（**用户拍板保留，勿删**） |
