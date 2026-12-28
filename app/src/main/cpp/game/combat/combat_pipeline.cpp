@@ -244,8 +244,12 @@ void Game::updateBattleArenas(float dt) {
         if (ar.cleared) continue;
 
         if (!ar.triggered) {
-            Rect inner{ar.def.bounds.x + 18.0f, ar.def.bounds.y + 8.0f,
-                       std::max(16.0f, ar.def.bounds.w - 36.0f), std::max(16.0f, ar.def.bounds.h - 16.0f)};
+            // Inset >= 10px gate width + 10px hero halfW + 2px margin so the hero is strictly
+            // clear of both light-gate colliders on the exact activation frame (zero overlap snap).
+            constexpr float kGateTriggerInsetX = 22.0f;
+            Rect inner{ar.def.bounds.x + kGateTriggerInsetX, ar.def.bounds.y + 8.0f,
+                       std::max(16.0f, ar.def.bounds.w - kGateTriggerInsetX * 2.0f),
+                       std::max(16.0f, ar.def.bounds.h - 16.0f)};
             if (inner.contains(hero_.pos)) {
                 ar.triggered = true;
                 ar.active = true;

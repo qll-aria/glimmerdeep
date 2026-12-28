@@ -989,7 +989,7 @@ def simulate_world_reach(rooms: dict, grids: dict[str, list[str]],
             for (ax, ay, aw, ah, cflag) in arenas.get(rid, []):
                 if cflag not in sim_flags:
                     px, py = (c + 0.5) * TILE, (r + 0.5) * TILE
-                    if (ax * TILE + 18.0 <= px <= (ax + aw) * TILE - 18.0 and
+                    if (ax * TILE + 22.0 <= px <= (ax + aw) * TILE - 22.0 and
                             ay * TILE + 8.0 <= py <= (ay + ah) * TILE - 8.0):
                         sim_flags.add(cflag)
                         broken_any_new = True
