@@ -170,7 +170,38 @@ KNOWN_DIRECTIVES = {
     "@BOSS": (4, 4),        # @BOSS idOrKind tx ty
 }
 
-VALID_ENEMY_WAVE_CHARS = set("cmtke")
+CONTENT_REGISTRY_CPP = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "cpp" / "game" / "data" / "content_registry.cpp"
+
+
+def load_registered_enemy_chars() -> tuple[list[str], list[str]]:
+    """Parse EnemySpec rows from content_registry.cpp -> (all_map_chars, arena_wave_chars).
+
+    Matches C++ level.cpp & combat_pipeline.cpp rules: an enemy char is valid in @ARENA waves iff
+    its EnemySpec has indestructible == false. Re-parsed automatically whenever kEnemySpecs changes.
+    """
+    import re as _re
+    all_chars: list[str] = []
+    arena_chars: list[str] = []
+    if CONTENT_REGISTRY_CPP.exists():
+        src = CONTENT_REGISTRY_CPP.read_text(encoding="utf-8")
+        pat = _re.compile(
+            r"EnemySpec\{\s*EnemyType::\w+\s*,\s*'([^'])'\s*,"
+            r"\s*[-\d.]+f\s*,\s*[-\d.]+f\s*,\s*[-\d.]+f\s*,\s*\d+\s*,\s*\d+\s*,"
+            r"\s*(?:true|false)\s*,\s*(true|false)"
+        )
+        for m in pat.finditer(src):
+            mc, indestruct = m.group(1), m.group(2)
+            if mc not in all_chars:
+                all_chars.append(mc)
+            if indestruct == "false" and mc not in arena_chars:
+                arena_chars.append(mc)
+    if not arena_chars:
+        arena_chars = list("cmtke")
+    return all_chars, arena_chars
+
+
+ALL_REGISTERED_ENEMY_CHARS, VALID_ENEMY_WAVE_CHARS_LIST = load_registered_enemy_chars()
+VALID_ENEMY_WAVE_CHARS = set(VALID_ENEMY_WAVE_CHARS_LIST)
 
 
 KNOWN_BOSS_DIRECTIVE_IDS = {"blighthorn", "vespera", "solaria", "1", "2", "3"}
@@ -480,7 +511,8 @@ def validate_world(rooms: dict, strict_gates: bool, phys_mode: str = "dual",
                     errors.append(f"Room {rid} {d.upper()} exit to {tgt} has <2 open tiles in [{min_c},{max_c}]!")
 
         exits_str = ", ".join(f"{e['dir'][0].upper()}->{e['target']}" for e in meta["exits"])
-        notable = ", ".join(f"{k}:{v}" for k, v in counts.items() if k in "123HGJKY%DTLScmtkeXVRBFMO")
+        notable_keys = set("123HGJKY%DTSLOXVRBFMO") | set(ALL_REGISTERED_ENEMY_CHARS)
+        notable = ", ".join(f"{k}:{v}" for k, v in counts.items() if k in notable_keys)
         print(f"{rid:<8} {cols:>2}x{rows:<2}   {scr:>4.1f}   {meta['biome']:<8} {exits_str:<28} {notable}")
 
     total_screens = story_tiles / (SCREEN_W_TILES * SCREEN_H_TILES)
@@ -489,6 +521,19 @@ def validate_world(rooms: dict, strict_gates: bool, phys_mode: str = "dual",
     print(f"Story World: {len(story_rooms)} rooms | Area={total_screens:.1f} screens^2 | Abilities={sorted(abilities)} | "
           f"Shrines={shrines} | H={hp_vessels} G={shards} J={marrows} K={skill_crystals} Y(Jades)={jade_chests} | "
           f"Bosses={bosses} | Directives={total_directives}")
+
+    # Registry sanity: duplicate mapChar across EnemySpec rows breaks level char lookup
+    if CONTENT_REGISTRY_CPP.exists():
+        import re as _re
+        _src = CONTENT_REGISTRY_CPP.read_text(encoding="utf-8")
+        _mcs = _re.findall(r"EnemySpec\{\s*EnemyType::\w+\s*,\s*'([^']+)'", _src)
+        _seen, _dups = set(), set()
+        for mc in _mcs:
+            if mc in _seen:
+                _dups.add(mc)
+            _seen.add(mc)
+        for dmc in sorted(_dups):
+            errors.append(f"Duplicate EnemySpec mapChar '{dmc}' in content_registry.cpp (two enemy types share a level char)")
 
     if abilities != {"1", "2", "3"}:
         errors.append(f"Expected all 3 ability altars (1,2,3), found {sorted(abilities)}")

@@ -479,6 +479,33 @@ void testContentRegistries() {
     assert(getEnemySpec(EnemyType::RootSentinel).maxPoise == 3);
     assert(findEnemySpecByChar('?') == nullptr);
 
+    // 4b. Archetype parameter invariants & mapChar uniqueness (locks 1:1 parity of existing enemies)
+    {
+        const EnemySpec* allSpecs[7] = {
+            &getEnemySpec(EnemyType::MossCrawler), &getEnemySpec(EnemyType::GlowMoth),
+            &getEnemySpec(EnemyType::SporeTurret), &getEnemySpec(EnemyType::CrystalStalker),
+            &getEnemySpec(EnemyType::RootSentinel), &getEnemySpec(EnemyType::TrainingDummy),
+            &getEnemySpec(EnemyType::PracticeTurret)
+        };
+        for (int i = 0; i < 7; ++i) {
+            for (int j = i + 1; j < 7; ++j) assert(allSpecs[i]->mapChar != allSpecs[j]->mapChar);
+            assert(getEnemySpec(allSpecs[i]->type).type == allSpecs[i]->type);
+        }
+        assert(getEnemySpec(EnemyType::MossCrawler).behavior == EnemyBehavior::Patrol);
+        assert(getEnemySpec(EnemyType::MossCrawler).patrolSpeed == 68.0f);
+        assert(getEnemySpec(EnemyType::GlowMoth).behavior == EnemyBehavior::FlyDive);
+        assert(getEnemySpec(EnemyType::SporeTurret).behavior == EnemyBehavior::Turret);
+        assert(getEnemySpec(EnemyType::SporeTurret).cooldownTime == 2.15f);
+        assert(getEnemySpec(EnemyType::SporeTurret).arenaSpawnAttackTimer == 1.1f);
+        assert(getEnemySpec(EnemyType::PracticeTurret).behavior == EnemyBehavior::Turret);
+        assert(getEnemySpec(EnemyType::PracticeTurret).cooldownTime == 2.35f);
+        assert(getEnemySpec(EnemyType::CrystalStalker).behavior == EnemyBehavior::Lunge);
+        assert(getEnemySpec(EnemyType::RootSentinel).behavior == EnemyBehavior::Sentinel);
+        assert(getEnemySpec(EnemyType::TrainingDummy).behavior == EnemyBehavior::Dummy);
+        // Built-in enemies must use classic palettes (customColors=false -> exact original pixel colors)
+        for (const auto* sp : allSpecs) assert(!sp->customColors);
+    }
+
     // 5. Boss Registry (3 Bosses + Pantheon Sequence)
     assert(bossSpecCount() == 3);
     assert(findBossSpecByChar('X') == getBossSpec(1));

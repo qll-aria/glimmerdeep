@@ -216,7 +216,11 @@ def run_tests() -> None:
                                            directives_map={"r1": []}, phys_preset="baseline")
     assert ("r1", "H", 30, 11) not in vi_box, "Butterfly must NOT hack D sealed behind '#' walls (no 540px remote-hack)"
 
-    print("ALL level_tool / physics_reach unit tests PASSED (7 suites).")
+    # 8. Enemy chars auto-synced from content_registry.cpp (1:1 with current roster, arena waves exclude indestructible)
+    assert lt.VALID_ENEMY_WAVE_CHARS == set("cmtke"), f"Unexpected arena wave chars: {lt.VALID_ENEMY_WAVE_CHARS}"
+    assert set(lt.ALL_REGISTERED_ENEMY_CHARS) == set("cmtkeTL"), f"Unexpected registered enemy chars: {lt.ALL_REGISTERED_ENEMY_CHARS}"
+
+    print("ALL level_tool / physics_reach unit tests PASSED (8 suites).")
 
 
 if __name__ == "__main__":

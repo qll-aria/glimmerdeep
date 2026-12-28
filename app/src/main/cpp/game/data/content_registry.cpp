@@ -114,15 +114,18 @@ constexpr JadeDef kJadeDefs[16] = {
 // =========================================================================
 // 4. ENEMY REGISTRY (7 Enemy Archetypes — Shared by Level, Arena & AI!)
 // =========================================================================
-constexpr EnemySpec kEnemySpecs[7] = {
-    {EnemyType::MossCrawler,    'c', 28.0f, 20.0f,  4.0f,    3, 1, false, false, true,  0.0f, 6, {0.16f, 0.34f, 0.30f, 1.0f}, {0.42f, 1.00f, 0.86f, 1.0f}},
-    {EnemyType::GlowMoth,       'm', 26.0f, 22.0f,  0.0f,    3, 1, false, false, false, 0.0f, 6, {0.42f, 0.20f, 0.58f, 1.0f}, {0.92f, 0.52f, 1.00f, 1.0f}},
-    {EnemyType::SporeTurret,    't', 26.0f, 26.0f,  2.0f,    4, 1, false, false, false, 0.0f, 6, {0.44f, 0.20f, 0.58f, 1.0f}, {0.38f, 1.00f, 0.90f, 1.0f}},
-    {EnemyType::CrystalStalker, 'k', 26.0f, 26.0f,  2.0f,    4, 1, false, false, true,  0.0f, 6, {0.16f, 0.34f, 0.52f, 1.0f}, {0.45f, 0.94f, 1.00f, 1.0f}},
-    {EnemyType::RootSentinel,   'e', 34.0f, 40.0f, -4.0f,    8, 3, true,  false, true,  0.0f, 9, {0.18f, 0.14f, 0.28f, 1.0f}, {1.00f, 0.42f, 0.58f, 1.0f}},
-    {EnemyType::TrainingDummy,  'T', 34.0f, 52.0f, -4.0f, 9999, 1, false, true,  false, 0.0f, 0, {0.44f, 0.30f, 0.20f, 1.0f}, {1.00f, 0.84f, 0.38f, 1.0f}},
-    {EnemyType::PracticeTurret, 'L', 30.0f, 30.0f,  0.0f, 9999, 1, false, true,  false, 1.2f, 0, {0.08f, 0.14f, 0.22f, 1.0f}, {0.38f, 0.96f, 1.00f, 1.0f}}
+constexpr EnemySpec kEnemySpecs[] = {
+    // Base fields: {type, mapChar, w, h, spawnOffsetY, maxHp, maxPoise, shielded, indestructible, groundType, initAttackTimer, debris, bodyColor, trimColor}
+    // Archetype chain sets behavior & tuning parameters (exact parity with pre-C hardcoded values).
+    EnemySpec{EnemyType::MossCrawler,    'c', 28.0f, 20.0f,  4.0f,    3, 1, false, false, true,  0.0f, 6, {0.16f, 0.34f, 0.30f, 1.0f}, {0.42f, 1.00f, 0.86f, 1.0f}}.withPatrol(68.0f, 1450.0f, EnemyVisual::Crawler, false),
+    EnemySpec{EnemyType::GlowMoth,       'm', 26.0f, 22.0f,  0.0f,    3, 1, false, false, false, 0.0f, 6, {0.42f, 0.20f, 0.58f, 1.0f}, {0.92f, 0.52f, 1.00f, 1.0f}}.withFlyDive(220.0f, 0.45f, 300.0f, 0.55f, 1.4f, EnemyVisual::Moth, false),
+    EnemySpec{EnemyType::SporeTurret,    't', 26.0f, 26.0f,  2.0f,    4, 1, false, false, false, 0.0f, 6, {0.44f, 0.20f, 0.58f, 1.0f}, {0.38f, 1.00f, 0.90f, 1.0f}}.withTurret(380.0f, 2.15f, 195.0f, 8.0f, 14.0f, 6, {0.35f, 1.00f, 0.90f, 1.0f}, EnemyVisual::SporePod, false).withArenaTimer(1.1f),
+    EnemySpec{EnemyType::CrystalStalker, 'k', 26.0f, 26.0f,  2.0f,    4, 1, false, false, true,  0.0f, 6, {0.16f, 0.34f, 0.52f, 1.0f}, {0.45f, 0.94f, 1.00f, 1.0f}}.withLunge(170.0f, 0.35f, 320.0f, 0.42f, 1450.0f, EnemyVisual::Stalker, false),
+    EnemySpec{EnemyType::RootSentinel,   'e', 34.0f, 40.0f, -4.0f,    8, 3, true,  false, true,  0.0f, 9, {0.18f, 0.14f, 0.28f, 1.0f}, {1.00f, 0.42f, 0.58f, 1.0f}}.withSentinel(280.0f, 48.0f, 88.0f, 140.0f, 1.9f, 36.0f, 1450.0f, EnemyVisual::SentinelArmor, false),
+    EnemySpec{EnemyType::TrainingDummy,  'T', 34.0f, 52.0f, -4.0f, 9999, 1, false, true,  false, 0.0f, 0, {0.44f, 0.30f, 0.20f, 1.0f}, {1.00f, 0.84f, 0.38f, 1.0f}}.withDummy(EnemyVisual::WoodDummy, false),
+    EnemySpec{EnemyType::PracticeTurret, 'L', 30.0f, 30.0f,  0.0f, 9999, 1, false, true,  false, 1.2f, 0, {0.08f, 0.14f, 0.22f, 1.0f}, {0.38f, 0.96f, 1.00f, 1.0f}}.withTurret(460.0f, 2.35f, 185.0f, 9.0f, 18.0f, 8, {0.38f, 0.96f, 1.00f, 1.0f}, EnemyVisual::PracticeRing, false)
 };
+constexpr int kEnemySpecCount = static_cast<int>(sizeof(kEnemySpecs) / sizeof(kEnemySpecs[0]));
 
 // =========================================================================
 // 5. BOSS REGISTRY (3 Story Bosses — Extensible for Boss #4, #5, #6+!)
@@ -204,7 +207,7 @@ const JadeDef& getJadeDef(JadeId id) {
 }
 
 const EnemySpec& getEnemySpec(EnemyType type) {
-    int idx = std::clamp(static_cast<int>(type), 0, 6);
+    int idx = std::clamp(static_cast<int>(type), 0, kEnemySpecCount - 1);
     return kEnemySpecs[idx];
 }
 
