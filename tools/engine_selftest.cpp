@@ -10,6 +10,7 @@
 //   7. Content Registries (Crests, 18 Skills, 16 Jades, 7 EnemySpecs, 3 BossSpecs single-source invariants)
 
 #include "../app/src/main/cpp/engine/physics/physics_world.h"
+#include "../app/src/main/cpp/boss.h"
 #include "../app/src/main/cpp/engine/core/combat_types.h"
 #include "../app/src/main/cpp/engine/core/event_bus.h"
 #include "../app/src/main/cpp/engine/core/time_controller.h"
@@ -265,6 +266,25 @@ void testPhysics() {
         assert(b.pos.x - b.halfW < 5.0f * T);
         cw.clearDynamic();
         assert(cw.canOccupy({5.0f * T + 2.0f, 8.0f * T, 6.0f, 20.0f}, CollisionLayer::kPlayerSolid));
+    }
+
+    // 9. Boss continuous bolt stepper (stepContinuousBolt) — ultra-fast boss shots cannot tunnel thin walls
+    {
+        auto bt = makeRoom(16, 12);
+        for (int r = 1; r < 11; ++r) setT(bt, 16, 10, r, TileType::Solid); // 1-tile (32px) thin wall at col 10
+        PhysicsWorld bw;
+        bw.bindTileGrid(16, 12, kTileSize, &bt);
+
+        // Single huge step from col 5 to col 13 (256px jump in one frame at 30720px/s): must stop on wall face (col 10 left)
+        Vec2 p{5.0f * kTileSize, 6.0f * kTileSize};
+        bool hitWall = stepContinuousBolt(bw, p, {8.0f * kTileSize, 0.0f}, CollisionLayer::kProjectileSolid);
+        assert(hitWall);
+        assert(p.x <= 10.0f * kTileSize + 0.01f && p.x >= 10.0f * kTileSize - 1.0f);
+
+        // Free-space step with no obstacle advances by exact delta
+        Vec2 freeP{3.0f * kTileSize, 3.0f * kTileSize};
+        bool hitFree = stepContinuousBolt(bw, freeP, {24.0f, -12.0f}, CollisionLayer::kProjectileSolid);
+        assert(!hitFree && std::fabs(freeP.x - (3.0f * kTileSize + 24.0f)) < 0.01f && std::fabs(freeP.y - (3.0f * kTileSize - 12.0f)) < 0.01f);
     }
 }
 

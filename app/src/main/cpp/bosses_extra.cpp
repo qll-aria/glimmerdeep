@@ -330,6 +330,8 @@ void BossVespera::update(float dt, Vec2 playerPos, const PhysicsWorld& physics, 
         case State::ThrowNeedle: {
             pos_.y = floorY_ - 30.0f;
             if (needleActive_) {
+                // ARENA MECHANIC (returning silk needle): straight horizontal boomerang returning to thrower,
+                // bounded by arenaL_/arenaR_ — intentionally not wall-despawning.
                 float spd = needleReturning_ ? 780.0f : 720.0f;
                 needlePos_.x += (needleReturning_ ? -needleDir_ : needleDir_) * spd * dt;
                 float distFromBoss = std::fabs(needlePos_.x - pos_.x);
@@ -683,7 +685,8 @@ void BossSolaria::update(float dt, Vec2 playerPos, const PhysicsWorld& /*physics
     if (!active_) return;
     if (hurtFlash_ > 0.0f) hurtFlash_ = std::max(0.0f, hurtFlash_ - dt);
 
-    // Update swords
+    // Update swords — ARENA MECHANICS (vertical SwordRain to floorY_ + horizontal SpearWall gap rows):
+    // SpearWall must traverse the arena so the gap-row dodge remains meaningful; never add wall-despawn here.
     for (auto& sw : swords_) {
         if (!sw.launched) {
             sw.warnTimer -= dt;

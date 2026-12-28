@@ -55,12 +55,45 @@ enum class BossState : int {
     Defeated
 };
 
+// =========================================================================
+// BOSS PROJECTILE & BOLT COLLISION CONTRACT (D — unified & anti-degeneracy)
+// 1) Regular thrown projectiles MUST be fired via `cb.spawnProjectile` below.
+//    They enter Game::combat_.projectiles and are stepped by Game::updateProjectiles,
+//    which already runs continuous anti-tunneling DDA raycasts against
+//    CollisionLayer::kProjectileSolid (stops on walls, dissipates enemy shots,
+//    supports parry/reflection). Zero duplicate wall-check code needed per Boss.
+// 2) Arena-mechanic hazards owned inside Boss subclasses (shockwaves, falling crystals,
+//    floor spikes, Vespera's returning silk needle, Solaria's vertical sword rain,
+//    horizontal SpearWall gap-rows and fixed-length sunburst beams) are INTENTIONALLY
+//    designed to traverse the arena, ignore cover, or persist for their duration.
+//    Do NOT add "wall-hit despawn" to those arena mechanics — doing so breaks core
+//    boss patterns (e.g. letting players destroy SpearWall by standing behind a block
+//    instead of dodging through the gap row).
+// 3) For FUTURE boss-owned free-flying bolts that SHOULD collide with walls (e.g. aimed
+//    bounce bolts or high-speed custom beams moved manually inside a Boss subclass),
+//    use stepContinuousBolt() below so they share the exact same PhysicsWorld continuous
+//    raycast anti-tunneling semantics without touching Game internals.
+// =========================================================================
+inline bool stepContinuousBolt(const PhysicsWorld& physics, Vec2& pos, const Vec2& stepDelta,
+                               uint32_t mask = CollisionLayer::kProjectileSolid) {
+    float stepLen = stepDelta.len();
+    if (stepLen <= 1e-4f) return false;
+    RaycastHit hit = physics.raycast(pos, stepDelta / stepLen, stepLen, mask);
+    if (hit.hit) {
+        pos = hit.point;
+        return true;
+    }
+    pos = pos + stepDelta;
+    return false;
+}
+
 struct BossCallbacks {
     void (*playSfx)(void* ctx, int sfxId, float pan, float gain) = nullptr;
     void (*haptics)(void* ctx, int ms, int amp) = nullptr;
     void (*shake)(void* ctx, float intensity) = nullptr;
     void (*spawnParticle)(void* ctx, Vec2 pos, Vec2 vel, float size, float life, Color col, float grav) = nullptr;
     void (*spawnRing)(void* ctx, Vec2 pos, float maxR, float life, Color col) = nullptr;
+    // Preferred entry for all boss projectiles: continuous raycast wall collision + parry + dissipation.
     void (*spawnProjectile)(void* ctx, Vec2 pos, Vec2 vel, bool parryable, Color col) = nullptr;
     void* ctx = nullptr;
 };

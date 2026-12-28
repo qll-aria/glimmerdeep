@@ -662,7 +662,8 @@ void Game::bossSpawnRing(void* ctx, Vec2 pos, float maxR, float life, Color col)
 }
 void Game::bossSpawnProjectile(void* ctx, Vec2 pos, Vec2 vel, bool parryable, Color col) {
     auto* g = static_cast<Game*>(ctx);
-    Projectile p; p.pos = pos; p.vel = vel; p.radius = 9.0f; p.life = 4.2f; p.parryable = parryable; p.fromPlayer = false; p.color = col;
+    // Boss projectile entry: ownerId=-1 marks Boss source; stepped in updateProjectiles with continuous raycast collision.
+    Projectile p; p.pos = pos; p.vel = vel; p.radius = 9.0f; p.life = 4.2f; p.parryable = parryable; p.fromPlayer = false; p.ownerId = -1; p.color = col;
     g->combat_.projectiles.push_back(p);
 }
 

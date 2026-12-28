@@ -229,7 +229,8 @@ void BossBlighthorn::update(float dt, Vec2 playerPos, const PhysicsWorld& physic
         return cs;
     };
 
-    // Update shockwaves
+    // Update shockwaves — ARENA MECHANIC (ground-traveling wave bounded by arenaL_/arenaR_ & lifetime):
+    // Intentionally traverses ground features without wall-despawn (see boss.h BOSS PROJECTILE CONTRACT #2).
     for (auto& sw : shockwaves_) {
         sw.pos.x += sw.vx * dt;
         sw.life -= dt;
@@ -240,7 +241,8 @@ void BossBlighthorn::update(float dt, Vec2 playerPos, const PhysicsWorld& physic
     shockwaves_.erase(std::remove_if(shockwaves_.begin(), shockwaves_.end(),
         [](const BossShockwave& s) { return !s.alive; }), shockwaves_.end());
 
-    // Update falling crystals
+    // Update falling crystals — ARENA MECHANIC (fixed telegraphed targetFloorY impact point):
+    // Intentionally falls to targetFloorY (landing warning circles are on the arena floor).
     for (auto& fc : crystals_) {
         if (!fc.falling) {
             fc.warnTimer -= dt;
