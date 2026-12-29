@@ -16,7 +16,7 @@
 | `app/src/main/cpp/game/data/player_data.*` | 进度、灵印/灵诀/灵玉配置、22 点灵诀经济、灵泉测绘舆图、世界标志同步 | ARM64 自测套件 3 |
 | `app/src/main/cpp/game/world/save_manager.*` | 3 独立存档槽、旧档无缝迁移、全局设置（`CFG_V2` + `CFG_DBG`）、三神连战纪录 | ARM64 自测套件 5 |
 | `app/src/main/cpp/game/vfx/vfx_system.*` | 通用粒子、残影、冲击波、物理弹跳碎片、图集 VFX 爆发、飘字与屏幕震动 | 独立数据驱动，无需改渲染主循环 |
-| `app/src/main/cpp/audio.*`、`renderer.*`、`camera.h`、`input.h`、`level.*`、`jni_bridge.cpp` | 音频合成（36 项 `SfxId` 顺序锁定）、GLES3 批渲染、丝滑镜头与锁镜、手柄输入、关卡加载与 JNI 桥 | 全量 `-Werror` 零警告 |
+| `app/src/main/cpp/audio.*`、`renderer.*`、`camera.h`、`input.h`、`level.*`、`jni_bridge.cpp` | 音频合成（原 36 项 `SfxId` 索引 0..35 顺序锁定，新增只准末尾追加；当前 60 项）、GLES3 批渲染、丝滑镜头与锁镜、手柄输入、关卡加载与 JNI 桥 | 全量 `-Werror` 零警告 |
 
 ---
 
@@ -91,7 +91,7 @@
 ## 三、不可触碰的 RP6 红线（Locked Invariants）
 
 1. **绝不 `adb uninstall`**，绝不清空 RP6 存档目录（`glimmerdeep_save_*.txt`、`glimmerdeep_settings.txt`）。
-2. **手感锁定**：`R2` 冲刺接持续疾跑、丝线飞针空放滑行与精准离绳速度、81 帧亦木动画与待机下摆微动、九日 4×4 交错灵玉棋盘坐标、36 项 `SfxId` 枚举顺序、22 点灵诀经济、RP6 陀螺仪液体灵能球。
+2. **手感锁定**：`R2` 冲刺接持续疾跑、丝线飞针空放滑行与精准离绳速度、81 帧亦木动画与待机下摆微动、九日 4×4 交错灵玉棋盘坐标、`SfxId` 0..35 原 36 项枚举顺序（新增仅末尾追加）、22 点灵诀经济、RP6 陀螺仪液体灵能球。
 3. **封板验收门禁（已自动化，提交/合入 `main` 前必须全绿）**：
    - **零警告编译（已写进 CMake 构建）**：`CMakeLists.txt` 已对 `glimmerdeep` 目标设置 `target_compile_options(... PRIVATE -Wall -Wextra -Wunused -Werror)`，所以只要跑离线 `assembleDebug --offline`，**任何 C++ 警告都会直接报错中断构建**，不用手动另敲 clang 参数。新增独立 `.cpp` 文件请加入 `CMakeLists.txt` 的 `add_library(glimmerdeep SHARED ...)` 列表以受门禁保护。
    - **关卡与物理可达校验**：`python tools/level_tool.py --strict-gates` 全通过（双标尺零软锁+全收集，并知晓上述近似边界与 `SEQUENCE-BREAK NOTE`）；修改 `physics_reach.py`/`level_tool.py` 后另跑 `python tools/test_level_tool_sync.py` 单测全绿。

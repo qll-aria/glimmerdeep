@@ -293,7 +293,9 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
 - **已完成（全部三套 18 招）**：
   - 织丝灵印 6 招（丝线飞针含用户勾选「附加微光丝星」、丝刃风暴、千丝穿刺、迅影连步、缚丝灵阱、织影瞬华）+ 灵泉实时预览同步；
   - 玄罡灵印 6 招九日道朋克（Taopunk）风表现升级（`aegis_vfx_shapes.h`、`AegisVfxState`）+ 灵泉实时预览同步；
-  - 星咏灵印 6 招奥日2 × 空洞骑士表现升级（`astral_vfx_shapes.h`、`astral_vfx_renderer.cpp`、`AstralVfxState`）+ 共享绘图原语抽取（`vfx_shapes.h`）+ 灵泉实时预览同步。
+  - 星咏灵印 6 招奥日2 × 空洞骑士表现升级（`astral_vfx_shapes.h`、`astral_vfx_renderer.cpp`、`AstralVfxState`）+ 共享绘图原语抽取（`vfx_shapes.h`）+ 灵泉实时预览同步；
+  - 音效与震动：18 招 + 基础动作（普攻/跳/二段/墙跳/冲刺/落地/飞针/玄蝶等）专属震动波形（`HapticPattern` 0..45，原 0..8 不变、新增 37 项）与专属程序化音效（`SfxId` 0..59，原 0..35 顺序不变、末尾追加 24 项）。
+- **手感回归门禁**：`tools/engine_selftest.cpp` 已加第 7 套件 `testProtagonistFeelRegression`（锁定 `PhysicsConfig` 全部默认值、主角 20×28 几何与 248px 飞针 / 760px 玄蝶 / 88px Bash 射程、单手爬墙净升 108px 守恒、45° 斜坡、移动平台载人）。
 - **未做（待用户点单）**：暂无点单项；用户不点单不主动改。
 - **后续若再做新表现的固定流程**：
   1. **电脑端 HTML 原型**：旧 `D:\RP6\prototypes\` 目录已由用户于 2026-12-29 确认全部删除（三套原型均随实装退役）；如需再做新表现原型，新建独立目录/单文件 HTML 给用户双击打开看（内嵌贴图、新旧同屏同步回放、倍速/拖轴对照）。
@@ -308,10 +310,7 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
   5. **装机验证与清理**：按 §2 离线编译 → `adb install -r` → 槽 3 沙盒试招（左右对称、伤害数字与改前一致、切房无残留、灵泉预览框内正常）→ 删槽 3 与电脑临时文件 → 停在干净主菜单交还用户。
 
 ### 4.6 低优先级小尾巴（顺手或用户提及时再改，不阻塞主线）
-- **灵玉线索方位词小偏差**（灵玉 `clue` 字符串已统一在 `game/data/content_registry.cpp` 的 `kJadeDefs` 维护）：
-  - 疾行御影玉线索 `"线索：醒光古树（R1）左侧二段跳高枝"`，实际 R1 位置非严格必须二段跳，建议改 `"线索：R1 左上高枝秘台（需攀高技巧）"`（先核对当前 `r1_awakening_tree.txt` 坐标再改）；
-  - 绝境破釜玉线索 `"线索：蚀脉回廊（R16）深渊上层秘阁"`，方位偏左上，建议改 `"线索：蚀脉回廊（R16）左上侧高台秘阁"`。
-- **金刚罡盾灵泉预览举盾帧**：`ui_skill_preview.h:586` 用 `Parry` 动作，实战起手 `CastSkill`（可并入玄罡灵印表现点单时一起调）。
+- ✅ **已修（2026-12-29）**：灵玉线索方位词（`content_registry.cpp` `kJadeDefs`）已按实际坐标改为 「醒光古树（R1）左上高枝秘台」「蚀脉回廊（R16）左上侧高台秘阁」；金刚罡盾灵泉预览动作已随玄罡表现升级对齐 `burst ? Parry : CastSkill`；`skills_silk.cpp` 千丝穿刺护盾剥离已统一走 `Game::applyHitTagsToEnemy`（`HitTag::BreakShield`，不改任何灵诀效果）。
 - **Legacy V1 / V4 古董档迁移补点**：`game/world/save_manager.cpp` 的 `!hasV5` 补点与 `SaveManager::migrateLegacyWorldV1Data` 对无 `V5_PROG` 行的远古存档会漏补灵诀点（用户当前存档为 `WORLD_V2`/`V5`/`V6` 新格式，不受影响，无发布兼容需求就不动）。
 
 ---
