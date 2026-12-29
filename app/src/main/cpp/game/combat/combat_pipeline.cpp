@@ -139,9 +139,15 @@ bool Game::tryParryIncoming(Vec2 hazardPos, bool isBossAttack, Projectile* proj)
     audio_.playSfx(SfxId::Parry);
     triggerHapticPattern(HapticPattern::ParrySnap);
     camera_.addKick({static_cast<float>(-hero_.facing) * 6.0f, 0.0f});
-    vfx_.spawnVfxBurst(YimuVfxId::FlameExplosion, hero_.pos, 82.0f, 0.22f, rng_.range(-0.5f, 0.5f), {1.0f, 0.96f, 0.85f, 1.0f}, false, false);
-    vfx_.spawnRing(hero_.pos, 96.0f, 0.32f, {1.0f, 0.88f, 0.38f, 1.0f});
-    vfx_.spawnBurst(rng_, hero_.pos, 18, 100.f, 300.f, {1.0f, 0.92f, 0.45f, 1.0f}, 60.f);
+    {
+        auto& av = combat_.skills.aegisVfx;
+        av.parrySuccessTimer = 0.48f;
+        av.parrySuccessPos = hero_.pos;
+        av.triggerImpact(hero_.pos, 0.055f, {0.85f, 1.00f, 0.92f, 1.0f}, 0.055f);
+    }
+    vfx_.spawnRing(hero_.pos, 96.0f, 0.32f, {0.46f, 1.00f, 0.80f, 0.95f});
+    vfx_.spawnBurst(rng_, hero_.pos, 14, 100.f, 300.f, {1.0f, 0.90f, 0.44f, 1.0f}, 60.f);
+    vfx_.spawnBurst(rng_, hero_.pos, 8, 90.f, 260.f, {0.42f, 1.00f, 0.78f, 1.0f}, 40.f);
 
     if (proj) {
         proj->fromPlayer = true;
@@ -150,7 +156,7 @@ bool Game::tryParryIncoming(Vec2 hazardPos, bool isBossAttack, Projectile* proj)
         proj->life = 3.2f;
         Vec2 dir = (proj->ownerId == -1 && isCurrentBossActive()) ? (currentBossPos() - proj->pos).normalized() : (proj->vel * -1.0f).normalized();
         proj->vel = dir * 640.0f;
-        proj->color = {1.0f, 0.90f, 0.40f, 1.0f};
+        proj->color = {0.44f, 1.00f, 0.76f, 1.0f};
     }
 
     if (isBossAttack && isCurrentBossActive()) {
@@ -324,7 +330,46 @@ void Game::syncArenaPhysicsBlockers() {
 void Game::updateSpecialEffects(float dt) {
     auto& sk = combat_.skills;
     if (sk.parryWindow > 0.0f) sk.parryWindow = std::max(0.0f, sk.parryWindow - dt);
-    if (sk.vajraShieldTimer > 0.0f) sk.vajraShieldTimer = std::max(0.0f, sk.vajraShieldTimer - dt);
+    if (sk.vajraShieldTimer > 0.0f) {
+        sk.vajraShieldTimer = std::max(0.0f, sk.vajraShieldTimer - dt);
+        sk.aegisVfx.vajraCastAge += dt;
+    }
+    {
+        auto& av = sk.aegisVfx;
+        if (av.impactTimer > 0.0f)         av.impactTimer = std::max(0.0f, av.impactTimer - dt);
+        if (av.heroFlashTimer > 0.0f)      av.heroFlashTimer = std::max(0.0f, av.heroFlashTimer - dt);
+        if (av.parrySuccessTimer > 0.0f)   av.parrySuccessTimer = std::max(0.0f, av.parrySuccessTimer - dt);
+        if (sk.talisman.active)            av.talismanStickAge += dt;
+        if (av.talismanDetTimer > 0.0f)    av.talismanDetTimer = std::max(0.0f, av.talismanDetTimer - dt);
+        if (av.slamGroundTimer > 0.0f)     av.slamGroundTimer = std::max(0.0f, av.slamGroundTimer - dt);
+        if (av.slamAirImpactTimer > 0.0f)  av.slamAirImpactTimer = std::max(0.0f, av.slamAirImpactTimer - dt);
+        if (av.unboundedTimer > 0.0f)      av.unboundedTimer = std::max(0.0f, av.unboundedTimer - dt);
+        if (av.vajraBreakTimer > 0.0f)     av.vajraBreakTimer = std::max(0.0f, av.vajraBreakTimer - dt);
+        if (av.mountainLaunchTimer > 0.0f) av.mountainLaunchTimer = std::max(0.0f, av.mountainLaunchTimer - dt);
+        if (av.mountainEndTimer > 0.0f)    av.mountainEndTimer = std::max(0.0f, av.mountainEndTimer - dt);
+        for (auto& cp : av.clearedProjs) cp.timer -= dt;
+        av.clearedProjs.erase(std::remove_if(av.clearedProjs.begin(), av.clearedProjs.end(),
+            [](const SkillRuntime::ClearedProjVisual& cp) { return cp.timer <= 0.0f; }), av.clearedProjs.end());
+    }
+    {
+        auto& asv = sk.astralVfx;
+        if (asv.bashLaunchTimer > 0.0f)      asv.bashLaunchTimer = std::max(0.0f, asv.bashLaunchTimer - dt);
+        if (asv.bashTrailFadeTimer > 0.0f)   asv.bashTrailFadeTimer = std::max(0.0f, asv.bashTrailFadeTimer - dt);
+        if (hero_.bash.flyTimer > 0.0f && asv.bashTrail.size() < 36) {
+            if (asv.bashTrail.empty() || (hero_.pos - asv.bashTrail.back()).lenSq() > 16.0f) {
+                asv.bashTrail.push_back(hero_.pos);
+            }
+        }
+        if (asv.spiritCastTimer > 0.0f)      asv.spiritCastTimer = std::max(0.0f, asv.spiritCastTimer - dt);
+        if (asv.shriekTickFlashTimer > 0.0f) asv.shriekTickFlashTimer = std::max(0.0f, asv.shriekTickFlashTimer - dt);
+        if (asv.sentryShotFlashTimer > 0.0f) asv.sentryShotFlashTimer = std::max(0.0f, asv.sentryShotFlashTimer - dt);
+        if (asv.blinkWarpTimer > 0.0f)       asv.blinkWarpTimer = std::max(0.0f, asv.blinkWarpTimer - dt);
+        if (asv.starfallCastTimer > 0.0f)    asv.starfallCastTimer = std::max(0.0f, asv.starfallCastTimer - dt);
+        if (asv.flareTimer > 0.0f)           asv.flareTimer = std::max(0.0f, asv.flareTimer - dt);
+        for (auto& fh : asv.fieryHits) fh.age += dt;
+        asv.fieryHits.erase(std::remove_if(asv.fieryHits.begin(), asv.fieryHits.end(),
+            [](const SkillRuntime::FieryHitVisual& fh) { return fh.age >= 0.28f; }), asv.fieryHits.end());
+    }
     if (hero_.skySpeedTimer > 0.0f) hero_.skySpeedTimer = std::max(0.0f, hero_.skySpeedTimer - dt);
     if (hero_.bashRefundCd > 0.0f) hero_.bashRefundCd = std::max(0.0f, hero_.bashRefundCd - dt);
     if (combat_.bossHitThrottle > 0.0f) combat_.bossHitThrottle = std::max(0.0f, combat_.bossHitThrottle - dt);
@@ -466,9 +511,12 @@ void Game::updateSpecialEffects(float dt) {
             vfx_.addShake(0.28f, 10.5f);
             time_.requestHitstop(cfg_.hitstopHeavy);
             float sealW = 148.0f * pd_.skillRangeScale();
-            vfx_.spawnVfxBurst(YimuVfxId::FlameExplosion, sk.mountainSeal.pos, 132.0f, 0.34f, 0.0f, {1.f, 1.f, 1.f, 1.f}, hero_.facing < 0, false);
-            vfx_.spawnRing(sk.mountainSeal.pos, 138.0f * pd_.skillRangeScale(), 0.38f, {1.0f, 0.84f, 0.30f, 1.0f});
-            vfx_.spawnBurst(rng_, sk.mountainSeal.pos, 28, 120.f, 360.f, {1.0f, 0.88f, 0.40f, 1.0f}, 110.f);
+            sk.aegisVfx.mountainLaunchTimer = 0.34f;
+            sk.aegisVfx.mountainLaunchPos = sk.mountainSeal.pos;
+            sk.aegisVfx.triggerImpact(sk.mountainSeal.pos, 0.050f, {0.96f, 0.22f, 0.16f, 1.0f});
+            vfx_.spawnRing(sk.mountainSeal.pos, 138.0f * pd_.skillRangeScale(), 0.38f, {1.0f, 0.28f, 0.20f, 0.92f});
+            vfx_.spawnBurst(rng_, sk.mountainSeal.pos, 18, 120.f, 360.f, {1.0f, 0.88f, 0.40f, 1.0f}, 110.f);
+            vfx_.spawnBurst(rng_, sk.mountainSeal.pos, 10, 100.f, 320.f, {0.42f, 1.00f, 0.78f, 1.0f}, 90.f);
             Rect punch{hero_.pos.x + (hero_.facing > 0 ? 0.f : -sealW), hero_.pos.y - 54.f, sealW, 108.f};
             checkLeverHits(punch);
             if (pd_.hasLumenSlam) breakTilesInRect(punch, false, true);
@@ -519,7 +567,11 @@ void Game::updateSpecialEffects(float dt) {
                 grantFlowingSilkRefund(6.0f);
             }
         }
-        if (sk.mountainSeal.timer <= 0.0f) sk.mountainSeal.active = false;
+        if (sk.mountainSeal.timer <= 0.0f) {
+            sk.mountainSeal.active = false;
+            sk.aegisVfx.mountainEndTimer = 0.30f;
+            sk.aegisVfx.mountainEndPos = sk.mountainSeal.pos;
+        }
     }
 
     if (sk.blinkArrow.active) {
@@ -560,9 +612,11 @@ void Game::updateSpecialEffects(float dt) {
             sb.delay -= dt;
             if (sb.delay <= 0.0f) {
                 sb.struck = true;
+                sk.astralVfx.fieryHits.push_back({sb.pos + Vec2{0.0f, 8.0f}, 0.0f});
+                sk.astralVfx.triggerFlare(sb.pos, 0.07f, {1.0f, 0.88f, 0.52f, 1.0f});
                 audio_.playSfx(SfxId::SpellCast, 0.0f, 0.65f);
                 vfx_.spawnRing(sb.pos, 72.0f * pd_.skillRangeScale(), 0.28f, {1.0f, 0.90f, 0.45f, 0.95f});
-                vfx_.spawnBurst(rng_, sb.pos, 14, 70.f, 240.f, {0.65f, 0.98f, 1.0f, 1.0f}, 90.f);
+                vfx_.spawnBurst(rng_, sb.pos, 14, 70.f, 240.f, {1.0f, 0.72f, 0.26f, 1.0f}, 90.f);
                 float hw = 42.0f * pd_.skillRangeScale();
                 Rect bBox{sb.pos.x - hw, sb.pos.y - 260.f, hw * 2.0f, 300.f};
                 int dmg = getSkillBaseHitDamage(SkillId::StarfallNova) + pd_.soulSkillBonus(SkillId::StarfallNova);
@@ -660,8 +714,9 @@ void Game::updateSpecialEffects(float dt) {
                 p.homing = true;
                 p.damage = getSkillBaseHitDamage(SkillId::SpiritSentry) + pd_.soulSkillBonus(SkillId::SpiritSentry);
                 p.refundGiven = 4.0f;
-                p.color = {1.0f, 0.90f, 0.42f, 1.0f};
+                p.color = {0.34f, 0.92f, 1.0f, 1.0f};
                 combat_.projectiles.push_back(p);
+                sk.astralVfx.sentryShotFlashTimer = 0.16f;
                 audio_.playSfx(SfxId::MenuMove, 0.0f, 0.7f);
             }
         }
@@ -740,7 +795,13 @@ void Game::updateProjectiles(float dt) {
                         proj.refundGiven += give;
                         grantFlowingSilkRefund(give);
                     }
-                    if (!proj.piercing) proj.alive = false;
+                    if (!proj.piercing) {
+                        if (proj.homing) {
+                            combat_.skills.astralVfx.fieryHits.push_back({proj.pos, 0.0f});
+                            vfx_.spawnBurst(rng_, proj.pos, 10, 60.f, 190.f, {1.0f, 0.56f, 0.18f, 1.0f}, 140.f);
+                        }
+                        proj.alive = false;
+                    }
                     else proj.hitEnemyIds.push_back(e.id);
                     audio_.playSfx(SfxId::Hit, 0.0f, 0.7f);
                     if (!proj.alive) break;
@@ -749,7 +810,13 @@ void Game::updateProjectiles(float dt) {
             if (proj.alive && proj.hitCooldown <= 0.0f && isCurrentBossActive() && circleIntersectsRect(proj.pos, proj.radius, currentBossBounds())) {
                 bool dealt = damageCurrentBoss(proj.damage, isHeavyReflect, proj.pos, 0, false, false, true);
                 if (dealt) {
-                    if (!proj.piercing) proj.alive = false; else proj.hitCooldown = 0.35f;
+                    if (!proj.piercing) {
+                        if (proj.homing) {
+                            combat_.skills.astralVfx.fieryHits.push_back({proj.pos, 0.0f});
+                            vfx_.spawnBurst(rng_, proj.pos, 10, 60.f, 190.f, {1.0f, 0.56f, 0.18f, 1.0f}, 140.f);
+                        }
+                        proj.alive = false;
+                    } else proj.hitCooldown = 0.35f;
                     if (!isHeavyReflect) {
                         float give = std::min(std::max(0.0f, 4.0f - proj.refundGiven), proj.piercing ? 4.0f : 2.0f);
                         proj.refundGiven += give;
@@ -762,6 +829,13 @@ void Game::updateProjectiles(float dt) {
                 }
             }
         } else if (!hero_.bash.aiming) {
+            if (hero_.butterfly.active && hero_.butterfly.spawnGrace <= 0.0f &&
+                circleIntersectsRect(proj.pos, proj.radius, hero_.butterfly.bounds())) {
+                proj.alive = false;
+                vfx_.spawnBurst(rng_, proj.pos, 10, 50.f, 170.f, {1.0f, 0.36f, 0.28f, 1.0f}, 0.f);
+                disconnectButterfly(ButterflyBreakReason::ButterflyHurt);
+                continue;
+            }
             if (circleIntersectsRect(proj.pos, proj.radius, pr)) {
                 if (tryParryIncoming(proj.pos, false, &proj)) continue;
                 if (hero_.dashTimer > 0.0f) {

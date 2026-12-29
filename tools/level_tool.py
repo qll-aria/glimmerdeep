@@ -5,7 +5,7 @@ Glimmerdeep (萤渊) Level Validator, Dual-Scale Physics Reachability BFS Tester
 Synced 1:1 with C++:
   - Breakable groups: 4-neighbor same-char ('B'/'F') groups, atomic group break; explicit @LINK vs default nodeLinks.
   - Spirit Butterfly hacking: collision-aware flight simulation (kButterflySolid blocks '#', unbroken 'B'/'F', closed
-    gates; passes SpiritVent '%' and OneWay '-'), max distance 540px from body, must fly to +/-1 tile of 'D' to hack.
+    gates; passes SpiritVent '%' and OneWay '-'), max distance 760px from body, must fly to +/-1 tile of 'D' to hack.
   - World.txt 'LOCK' coord-range flags and PlayerData world flags, one-shot latching @LEVER and '@GATE' positions.
   - Dual-scale action-chain physics simulation (tools/physics_reach.py):
       * baseline  (code default PhysicsConfig parsed from math_types.h: runSpeed=295, jumpVel=635, dashSpeed=780)
@@ -558,7 +558,7 @@ def validate_world(rooms: dict, strict_gates: bool, phys_mode: str = "dual",
         print("\n=== DUAL-SCALE PHYSICS REACHABILITY & GATE AUDIT ===")
         print("  Physics synced: default math_types.h PhysicsConfig (baseline) vs CFG_V2 handheld (400/700/1650/900).")
         print("  Macros: jump / double-jump / air-dash / wall-jump / PogoBud / mushroom / Clawline 248px needle & zip.")
-        print("  Butterfly: real kButterflySolid flight (no hacking through solid '#'/unbroken 'B' walls), 540px link, nodeLinks.")
+        print("  Butterfly: real kButterflySolid flight (no hacking through solid '#'/unbroken 'B' walls), 760px link, nodeLinks.")
         print("  Approximations: spike/enemy pogo excluded as required bridges; @ARENA assumed winnable once entered.")
 
         stages = [

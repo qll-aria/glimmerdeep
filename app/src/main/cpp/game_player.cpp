@@ -4,6 +4,13 @@
 
 namespace gd {
 
+namespace {
+Rect tileSpikeBox(int tx, int ty, TileType t) {
+    return {tx * kTileSize + 5.0f, ty * kTileSize + (t == TileType::SpikeUp ? 12.0f : 2.0f),
+            kTileSize - 10.0f, kTileSize - 14.0f};
+}
+} // namespace
+
 // =========================================================================
 // MAIN PLAYING LOOP (Silksong-Grade Subsystem Orchestration)
 // =========================================================================
@@ -30,7 +37,7 @@ void Game::updatePlaying(float dt) {
     if (input_.pressed(Action::Pause)) {
         enterOverlay(GameMode::Paused);
         if (hero_.bash.aiming) hero_.transitionTo(HeroStateId::Locomotion);
-        if (hero_.butterfly.active) disconnectButterfly(false);
+        if (hero_.butterfly.active) disconnectButterfly(ButterflyBreakReason::Manual);
         audio_.playSfx(SfxId::MenuSelect);
         return;
     }
@@ -281,7 +288,8 @@ void Game::stepHeroSlam(float dt) {
     } else {
         hero_.vel = {0.0f, cfg_.slamSpeed};
         if (rng_.next01() < 0.7f) {
-            vfx_.spawnParticle(hero_.pos + Vec2{rng_.range(-10.f, 10.f), -10.f}, {0.f, -120.f}, 4.5f, 0.25f, {0.35f, 1.0f, 0.92f, 0.95f}, 0.0f);
+            Color trailCol = (rng_.next01() < 0.5f) ? Color{0.96f, 0.28f, 0.20f, 0.92f} : Color{0.42f, 1.00f, 0.78f, 0.90f};
+            vfx_.spawnParticle(hero_.pos + Vec2{rng_.range(-10.f, 10.f), -10.f}, {0.f, -135.f}, 4.5f, 0.24f, trailCol, 0.0f);
         }
     }
     moveAndCollidePlayer(dt);
@@ -293,10 +301,13 @@ void Game::stepHeroSlam(float dt) {
         camera_.addKick({0.0f, 8.5f});
         soulVessel_.addImpulse(0.0f, 3.2f);
         audio_.playSfx(SfxId::SlamImpact); triggerHapticPattern(HapticPattern::SlamHeavy);
-        vfx_.spawnRing({hero_.pos.x, hero_.pos.y + HeroState::kHeight * 0.5f}, 145.0f, 0.42f, {1.0f, 0.72f, 0.30f, 1.0f});
-        vfx_.spawnVfxBurst(YimuVfxId::FlameExplosion, {hero_.pos.x, hero_.pos.y + 4.0f}, 118.0f, 0.30f,
-                           rng_.range(-0.28f, 0.28f), {1.0f, 1.0f, 1.0f, 1.0f}, false, false);
-        vfx_.spawnBurst(rng_, {hero_.pos.x, hero_.pos.y + HeroState::kHeight * 0.45f}, 24, 110.f, 340.f, {1.0f, 0.68f, 0.32f, 1.0f}, 380.f);
+        Vec2 impPt{hero_.pos.x, hero_.pos.y + HeroState::kHeight * 0.5f};
+        combat_.skills.aegisVfx.slamAirImpactTimer = 0.56f;
+        combat_.skills.aegisVfx.slamAirImpactPos = impPt;
+        combat_.skills.aegisVfx.triggerImpact(impPt - Vec2{0.0f, 12.0f}, 0.055f, {1.00f, 0.42f, 0.18f, 1.0f});
+        vfx_.spawnRing(impPt, 145.0f, 0.42f, {0.42f, 1.00f, 0.78f, 0.95f});
+        vfx_.spawnBurst(rng_, {hero_.pos.x, hero_.pos.y + HeroState::kHeight * 0.45f}, 14, 110.f, 340.f, {1.0f, 0.84f, 0.36f, 1.0f}, 380.f);
+        vfx_.spawnBurst(rng_, {hero_.pos.x, hero_.pos.y + HeroState::kHeight * 0.45f}, 10, 95.f, 300.f, {0.96f, 0.24f, 0.18f, 1.0f}, 360.f);
         breakTilesInRect({hero_.pos.x - 56.0f, hero_.pos.y - 18.0f, 112.0f, 64.0f},
                          hero_.slamCanBreakFloor && pd_.hasLumenSlam, pd_.hasLumenSlam);
         hero_.slamCanBreakFloor = false;
@@ -786,8 +797,7 @@ void Game::stepHeroLocomotion(float dt) {
                 vfx_.spawnRing(mc, 62.0f, 0.30f, {0.82f, 0.45f, 1.0f, 1.0f});
                 vfx_.spawnBurst(rng_, mc, 12, 60.f, 180.f, {0.95f, 0.55f, 1.0f, 1.0f}, 90.f);
             } else if (t == TileType::SpikeUp || t == TileType::SpikeDown) {
-                Rect spikeBox{tx * kTileSize + 5.0f, ty * kTileSize + (t == TileType::SpikeUp ? 12.0f : 2.0f),
-                              kTileSize - 10.0f, kTileSize - 14.0f};
+                Rect spikeBox = tileSpikeBox(tx, ty, t);
                 if (pr.intersects(spikeBox)) hurtPlayer(1, {spikeBox.cx(), spikeBox.cy()});
             }
         }
@@ -1041,7 +1051,7 @@ bool Game::breakTilesInRect(const Rect& area, bool allowFloor, bool allowWall) {
 
 void Game::hurtPlayer(int dmg, Vec2 knockFrom) {
     if (hero_.invulnTimer > 0.0f || hero_.pendingRespawn || isCurrentBossDying()) return;
-    if (hero_.butterfly.active) disconnectButterfly(true, true);
+    if (hero_.butterfly.active) disconnectButterfly(ButterflyBreakReason::HeroHurt);
 
     // Aegis Vajra Shield (金刚罡盾) absorbs hit & counter-blasts!
     if (combat_.skills.vajraShieldTimer > 0.0f) {
@@ -1052,10 +1062,18 @@ void Game::hurtPlayer(int dmg, Vec2 knockFrom) {
         audio_.playSfx(SfxId::Parry); triggerHaptics(75, 220);
         float rad = 140.0f * pd_.skillRangeScale();
         int counterDmg = getSkillBaseHitDamage(SkillId::VajraAegis) + pd_.soulSkillBonus(SkillId::VajraAegis);
-        vfx_.spawnRing(hero_.pos, rad + 15.0f, 0.40f, {1.0f, 0.86f, 0.34f, 1.0f});
-        vfx_.spawnBurst(rng_, hero_.pos, 26, 110.f, 340.f, {1.0f, 0.90f, 0.42f, 1.0f}, 60.f);
+        auto& av = combat_.skills.aegisVfx;
+        av.vajraBreakTimer = 0.55f;
+        av.vajraBreakPos = hero_.pos;
+        av.triggerImpact(hero_.pos, 0.060f, {1.00f, 0.86f, 0.36f, 1.0f}, 0.060f);
+        vfx_.spawnRing(hero_.pos, rad + 15.0f, 0.40f, {0.42f, 1.00f, 0.78f, 0.95f});
+        vfx_.spawnBurst(rng_, hero_.pos, 18, 110.f, 340.f, {1.0f, 0.88f, 0.40f, 1.0f}, 60.f);
+        vfx_.spawnBurst(rng_, hero_.pos, 8, 90.f, 280.f, {0.42f, 1.00f, 0.78f, 1.0f}, 50.f);
         for (auto& proj : combat_.projectiles) {
-            if (proj.alive && !proj.fromPlayer && (proj.pos - hero_.pos).len() < rad + 25.0f) proj.alive = false;
+            if (proj.alive && !proj.fromPlayer && (proj.pos - hero_.pos).len() < rad + 25.0f) {
+                proj.alive = false;
+                av.clearedProjs.push_back({proj.pos, 0.34f});
+            }
         }
         Rect blast{hero_.pos.x - rad, hero_.pos.y - rad, rad * 2.0f, rad * 2.0f};
         bool hitAny = false;
@@ -1124,33 +1142,97 @@ void Game::hurtPlayer(int dmg, Vec2 knockFrom) {
 
 void Game::toggleButterfly() {
     if (hero_.butterfly.active) {
-        disconnectButterfly(false);
+        disconnectButterfly(ButterflyBreakReason::Manual);
         return;
     }
     hero_.transitionTo(HeroStateId::Butterfly);
     Vec2 candidate = hero_.pos + Vec2{hero_.facing * 20.0f, -14.0f};
-    Rect bfBox{candidate.x - 6.0f, candidate.y - 6.0f, 12.0f, 12.0f};
+    Rect bfBox{candidate.x - ButterflyRuntime::kHalfSize, candidate.y - ButterflyRuntime::kHalfSize,
+               ButterflyRuntime::kHalfSize * 2.0f, ButterflyRuntime::kHalfSize * 2.0f};
     hero_.butterfly.pos = physics_.canOccupy(bfBox, CollisionLayer::kButterflySolid, true, 8.0f)
                         ? candidate : (hero_.pos + Vec2{0.0f, -10.0f});
+    hero_.butterfly.vel = {0.0f, 0.0f};
     hero_.butterfly.warn = 0.0f;
     hero_.butterfly.hackTimer = 0.0f;
+    hero_.butterfly.wingPhase = 0.0f;
+    hero_.butterfly.tilt = 0.0f;
+    hero_.butterfly.speedNorm = 0.0f;
+    hero_.butterfly.summonFlash = 1.0f;
+    hero_.butterfly.snapFlash = 0.0f;
+    hero_.butterfly.spawnGrace = 0.14f;
+    hero_.butterfly.hasHackTarget = false;
+    hero_.butterfly.resetTrail(hero_.butterfly.pos);
     hero_.vel.x = 0.0f;
-    audio_.playSfx(SfxId::ButterflySummon);
-    triggerHaptics(25, 110);
-    vfx_.spawnRing(hero_.pos, 62.0f, 0.32f, {0.35f, 1.0f, 0.95f, 0.95f});
+    audio_.playSfx(SfxId::ButterflySummon, 0.0f, 1.05f);
+    triggerHapticPattern(HapticPattern::SprintStart);
+    vfx_.addShake(0.08f, 2.2f);
+    vfx_.spawnRing(hero_.pos, 64.0f, 0.34f, {0.35f, 1.0f, 0.92f, 0.95f});
+    vfx_.spawnRing(hero_.pos, 40.0f, 0.24f, {0.98f, 0.86f, 0.38f, 0.86f});
 }
 
-void Game::disconnectButterfly(bool snapFeedback, bool byDamage) {
+void Game::disconnectButterfly(ButterflyBreakReason reason) {
     if (!hero_.butterfly.active) return;
     Vec2 lastBp = hero_.butterfly.pos;
     hero_.transitionTo(HeroStateId::Locomotion);
-    vfx_.spawnBurst(rng_, lastBp, 14, 60.f, 180.f, {0.42f, 1.0f, 0.96f, 0.95f}, 0.0f);
-    audio_.playSfx(SfxId::ButterflySnap);
-    if (snapFeedback) {
-        triggerHaptics(55, 170);
-        if (byDamage) showBanner("灵蝶链接受击中断", "本体遭受攻击，灵蝶已紧急回归！", 2.0f);
-        else          showBanner("灵蝶链接中断", "超出灵脉感知距离，灵蝶已返回本体", 2.0f);
+    hero_.butterfly.summonFlash = 0.0f;
+
+    if (reason == ButterflyBreakReason::Manual) {
+        vfx_.spawnBurst(rng_, lastBp, 10, 45.f, 140.f, {0.42f, 1.0f, 0.96f, 0.82f}, 0.0f);
+        audio_.playSfx(SfxId::ButterflySnap, 0.0f, 0.45f);
+        triggerHaptics(18, 82);
+        return;
     }
+
+    bool byHit = (reason == ButterflyBreakReason::ButterflyHurt);
+    hero_.butterfly.snapFlash = 1.0f;
+    hero_.butterfly.snapWasHit = (byHit || reason == ButterflyBreakReason::HeroHurt);
+
+    if (byHit) {
+        time_.requestHitstop(0.048f);
+        vfx_.addShake(0.22f, 7.2f);
+        vfx_.spawnRing(lastBp, 88.0f, 0.32f, {1.0f, 0.28f, 0.26f, 0.96f});
+        vfx_.spawnRing(lastBp, 56.0f, 0.22f, {0.42f, 1.0f, 0.94f, 0.90f});
+        vfx_.spawnBurst(rng_, lastBp, 18, 85.f, 240.f, {1.0f, 0.36f, 0.26f, 1.0f}, 45.f);
+        vfx_.spawnBurst(rng_, lastBp, 12, 65.f, 190.f, {0.42f, 1.0f, 0.96f, 0.95f}, 0.f);
+        audio_.playSfx(SfxId::ButterflySnap, 0.0f, 1.25f);
+        triggerHapticPattern(HapticPattern::BossStagger);
+        showBanner("玄蝶受击中断", "灵蝶受损溃散，链接已中断并回归本体", 2.1f);
+    } else if (reason == ButterflyBreakReason::HeroHurt) {
+        vfx_.spawnBurst(rng_, lastBp, 14, 60.f, 180.f, {1.0f, 0.42f, 0.36f, 0.92f}, 0.0f);
+        audio_.playSfx(SfxId::ButterflySnap, 0.0f, 1.10f);
+        triggerHapticPattern(HapticPattern::BossStagger);
+        showBanner("灵蝶链接受击中断", "本体遭受攻击，灵蝶已紧急回归！", 2.0f);
+    } else {
+        vfx_.addShake(0.14f, 4.2f);
+        vfx_.spawnRing(lastBp, 68.0f, 0.26f, {1.0f, 0.56f, 0.24f, 0.90f});
+        vfx_.spawnBurst(rng_, lastBp, 14, 60.f, 180.f, {0.42f, 1.0f, 0.96f, 0.95f}, 0.0f);
+        audio_.playSfx(SfxId::ButterflySnap, 0.0f, 0.95f);
+        triggerHapticPattern(HapticPattern::ParrySnap);
+        showBanner("灵蝶链接中断", "超出灵脉感知距离，灵蝶已返回本体", 2.0f);
+    }
+}
+
+bool Game::checkButterflyDamage() {
+    if (!hero_.butterfly.active || hero_.butterfly.spawnGrace > 0.0f) return false;
+    Rect bfBox = hero_.butterfly.bounds();
+
+    int tx0 = std::max(0, static_cast<int>(bfBox.left() / kTileSize));
+    int tx1 = std::min(room_.cols - 1, static_cast<int>(bfBox.right() / kTileSize));
+    int ty0 = std::max(0, static_cast<int>(bfBox.top() / kTileSize));
+    int ty1 = std::min(room_.rows - 1, static_cast<int>(bfBox.bottom() / kTileSize));
+    for (int ty = ty0; ty <= ty1; ++ty) {
+        for (int tx = tx0; tx <= tx1; ++tx) {
+            TileType t = room_.tileAt(tx, ty);
+            if ((t == TileType::SpikeUp || t == TileType::SpikeDown) && bfBox.intersects(tileSpikeBox(tx, ty, t))) {
+                return true;
+            }
+        }
+    }
+    for (const auto& e : combat_.enemies) {
+        if (e.alive && !e.indestructible && bfBox.intersects(e.bounds())) return true;
+    }
+    if (isCurrentBossActive() && bfBox.intersects(currentBossBounds())) return true;
+    return false;
 }
 
 void Game::updateButterfly(float dt) {
@@ -1159,8 +1241,11 @@ void Game::updateButterfly(float dt) {
     moveAndCollidePlayer(dt);
 
     if (input_.pressed(Action::Butterfly) || input_.pressed(Action::Cancel)) {
-        disconnectButterfly(false);
+        disconnectButterfly(ButterflyBreakReason::Manual);
         return;
+    }
+    if (hero_.butterfly.spawnGrace > 0.0f) {
+        hero_.butterfly.spawnGrace = std::max(0.0f, hero_.butterfly.spawnGrace - dt);
     }
 
     float mx = input_.moveX(), my = input_.moveY();
@@ -1171,28 +1256,53 @@ void Game::updateButterfly(float dt) {
     KinematicBody bfBody;
     bfBody.pos = hero_.butterfly.pos;
     bfBody.vel = move * spd;
-    bfBody.halfW = 6.5f;
-    bfBody.halfH = 6.5f;
+    bfBody.halfW = ButterflyRuntime::kHalfSize;
+    bfBody.halfH = ButterflyRuntime::kHalfSize;
     bfBody.solidMask = CollisionLayer::kButterflySolid;
     bfBody.collideOneWay = false;
     bfBody.enableSlopes = false;
     bfBody.wallProbeDist = 1.0f;
     ContactState bfContact;
+    Vec2 prevPos = hero_.butterfly.pos;
     physics_.moveAndCollide(bfBody, dt, bfContact);
     hero_.butterfly.pos.x = clampf(bfBody.pos.x, 12.f, room_.widthPx() - 12.f);
     hero_.butterfly.pos.y = clampf(bfBody.pos.y, 12.f, room_.heightPx() - 12.f);
 
-    if (rng_.next01() < 0.45f) {
-        vfx_.spawnParticle(hero_.butterfly.pos + Vec2{rng_.range(-5.f, 5.f), rng_.range(-5.f, 5.f)},
-                           {rng_.range(-16.f, 16.f), rng_.range(-16.f, 16.f)},
-                           rng_.range(1.6f, 3.2f), 0.35f, {0.42f, 1.0f, 0.96f, 0.85f}, 0.0f);
+    if (checkButterflyDamage()) {
+        disconnectButterfly(ButterflyBreakReason::ButterflyHurt);
+        return;
+    }
+
+    // Pure presentation-layer animation state (wing beat, banking tilt, holographic trail)
+    if (dt > 1e-4f) {
+        Vec2 actualVel = (hero_.butterfly.pos - prevPos) * (1.0f / dt);
+        hero_.butterfly.vel = actualVel;
+        float spdNorm = clampf(actualVel.len() / spd, 0.0f, 1.0f);
+        hero_.butterfly.speedNorm = approach(hero_.butterfly.speedNorm, spdNorm, dt * 8.0f);
+        float targetTilt = clampf((actualVel.x / spd) * 0.42f, -0.42f, 0.42f);
+        hero_.butterfly.tilt = approach(hero_.butterfly.tilt, targetTilt, dt * 4.2f);
+    }
+    hero_.butterfly.wingPhase += dt * lerpf(16.5f, 34.0f, hero_.butterfly.speedNorm);
+    if (hero_.butterfly.wingPhase > kTwoPi) hero_.butterfly.wingPhase -= kTwoPi;
+    hero_.butterfly.trailSampleTimer += dt;
+    if (hero_.butterfly.trailSampleTimer >= 0.022f) {
+        hero_.butterfly.trailSampleTimer = 0.0f;
+        hero_.butterfly.pushTrail(hero_.butterfly.pos);
+    }
+
+    if (rng_.next01() < 0.28f) {
+        vfx_.spawnParticle(hero_.butterfly.pos + Vec2{rng_.range(-6.f, 6.f), rng_.range(-4.f, 6.f)},
+                           {rng_.range(-14.f, 14.f), rng_.range(-18.f, 10.f)},
+                           rng_.range(1.2f, 2.4f), 0.34f,
+                           lerpColor({0.36f, 0.98f, 0.92f, 0.80f}, {1.0f, 0.86f, 0.38f, 0.85f}, rng_.next01() < 0.28f ? 1.0f : 0.0f),
+                           0.0f);
     }
 
     float dist = (hero_.butterfly.pos - hero_.pos).len();
     float ratio = dist / kButterflyMaxDist;
     hero_.butterfly.warn = clampf((ratio - 0.72f) / 0.28f, 0.0f, 1.0f);
     if (dist > kButterflyMaxDist) {
-        disconnectButterfly(true);
+        disconnectButterfly(ButterflyBreakReason::OutOfRange);
         return;
     }
 
@@ -1207,7 +1317,9 @@ void Game::updateButterfly(float dt) {
             }
         }
     }
+    hero_.butterfly.hasHackTarget = nearNode;
     if (nearNode) {
+        hero_.butterfly.hackTargetPos = {(nodeTx + 0.5f) * kTileSize, (nodeTy + 0.5f) * kTileSize};
         hero_.butterfly.hackTimer += dt;
         bool triggerNow = input_.pressed(Action::Confirm) || input_.pressed(Action::Slash) || hero_.butterfly.hackTimer >= 0.36f;
         if (triggerNow) {
@@ -1216,7 +1328,7 @@ void Game::updateButterfly(float dt) {
             pd_.brokenTiles.insert(pd_.curRoomId + ":" + std::to_string(nodeTx) + ":" + std::to_string(nodeTy));
             Vec2 np{(nodeTx + 0.5f) * kTileSize, (nodeTy + 0.5f) * kTileSize};
             audio_.playSfx(SfxId::Unlock);
-            triggerHaptics(95, 220);
+            triggerHapticPattern(HapticPattern::AbilityUnlock);
             vfx_.spawnRing(np, 155.0f, 0.52f, {0.38f, 1.0f, 0.95f, 1.0f});
             vfx_.spawnBurst(rng_, np, 28, 80.f, 280.f, {0.55f, 1.0f, 0.98f, 1.0f}, 60.f);
             for (const auto& lnk : room_.nodeLinks) {

@@ -116,12 +116,15 @@ void main() {
     col *= clamp(vig, 0.62, 1.0);
 
     if (uButterflyMode > 0.001) {
-        vec3 dimCol = col * vec3(0.68, 0.78, 0.90);
-        col = mix(col, dimCol, uButterflyMode * 0.72);
+        // Deep cyan-teal Nine Sols Scout-mode tint + vignette so gold frame & cyan Nymph pop clearly
+        vec3 dimCol = col * vec3(0.42, 0.60, 0.70) + vec3(0.015, 0.055, 0.075);
+        col = mix(col, dimCol, uButterflyMode * 0.78);
+        float scoutVig = clamp(1.0 - dot(vigUV * vec2(0.58, 0.78), vigUV * vec2(0.58, 0.78)) * 0.36, 0.58, 1.0);
+        col *= mix(1.0, scoutVig, uButterflyMode);
         float edgeDist = min(min(vUV.x, 1.0 - vUV.x), min(vUV.y, 1.0 - vUV.y));
         float rimGlow = pow(clamp(1.0 - edgeDist / 0.14, 0.0, 1.0), 2.4);
-        vec3 auraColor = mix(vec3(0.28, 0.95, 0.92), vec3(1.0, 0.42, 0.35), clamp(uButterflyWarn, 0.0, 1.0));
-        col += auraColor * rimGlow * (0.42 + 0.25 * uButterflyWarn) * uButterflyMode;
+        vec3 auraColor = mix(vec3(0.20, 0.90, 0.88), vec3(1.0, 0.28, 0.24), clamp(uButterflyWarn, 0.0, 1.0));
+        col += auraColor * rimGlow * (0.34 + 0.36 * uButterflyWarn) * uButterflyMode;
     }
 
     if (uHurtFlash > 0.001) {

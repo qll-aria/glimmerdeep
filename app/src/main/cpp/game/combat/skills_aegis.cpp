@@ -11,17 +11,23 @@ void Game::castTaiChiParry() {
     combat_.skills.parryWindow = 0.28f;
     audio_.playSfx(SfxId::BashLock, 0.0f, 0.85f);
     triggerHaptics(18, 95);
-    vfx_.spawnRing(hero_.pos, 52.0f, 0.28f, {1.0f, 0.88f, 0.42f, 0.95f});
+    vfx_.spawnRing(hero_.pos, 52.0f, 0.28f, {0.42f, 1.00f, 0.78f, 0.88f});
 }
 
 void Game::castTalismanBlast() {
     auto& tal = combat_.skills.talisman;
+    auto& av = combat_.skills.aegisVfx;
     hero_.soul = std::max(0.0f, hero_.soul - pd_.skillSoulCost(SkillId::TalismanBlast));
     hero_.anim.triggerCast(0.24f);
     for (int i = 0; i < 3; ++i) {
+        Vec2 ghostPos = hero_.pos;
         Vec2 cand{hero_.pos.x + hero_.facing * 12.0f, hero_.pos.y};
-        if (canOccupyPlayerPos(cand)) hero_.pos = cand;
-        else break;
+        if (canOccupyPlayerPos(cand)) {
+            int dashFrame = getYimuClipMeta(YimuClipId::Dash).startFrame + std::min(2, getYimuClipMeta(YimuClipId::Dash).frameCount - 1);
+            Color ghostCol = (i % 2 == 0) ? Color{0.18f, 1.00f, 0.72f, 0.56f} : Color{0.96f, 0.22f, 0.18f, 0.48f};
+            vfx_.spawnAfterimage({ghostPos, 0.62f, hero_.facing, ghostCol, dashFrame, false});
+            hero_.pos = cand;
+        } else break;
     }
     hero_.invulnTimer = std::max(hero_.invulnTimer, 0.26f);
     Rect reach{hero_.pos.x + (hero_.facing > 0 ? -20.f : -110.f), hero_.pos.y - 44.f, 130.0f, 88.0f};
@@ -30,6 +36,8 @@ void Game::castTalismanBlast() {
     tal.timer = tal.maxTimer = 0.58f;
     tal.targetEnemyId = -2;
     tal.pos = hero_.pos + Vec2{hero_.facing * 48.0f, 0.0f};
+    av.talismanStickAge = 0.0f;
+    av.talismanHandPos = hero_.pos + Vec2{hero_.facing * 12.0f, -4.0f};
 
     if (isCurrentBossActive() && reach.intersects(currentBossBounds())) {
         tal.targetEnemyId = -1;
@@ -47,7 +55,7 @@ void Game::castTalismanBlast() {
     }
     audio_.playSfx(SfxId::TalismanStick);
     triggerHaptics(35, 165);
-    vfx_.spawnRing(tal.pos, 58.0f, 0.28f, {1.0f, 0.82f, 0.28f, 1.0f});
+    vfx_.spawnRing(tal.pos, 58.0f, 0.28f, {0.42f, 1.00f, 0.76f, 0.92f});
 }
 
 void Game::detonateTalisman() {
@@ -58,14 +66,19 @@ void Game::detonateTalisman() {
     int baseDmg = getSkillBaseHitDamage(SkillId::TalismanBlast) + pd_.soulSkillBonus(SkillId::TalismanBlast);
     float rad = 112.0f * pd_.skillRangeScale();
 
+    auto& av = combat_.skills.aegisVfx;
+    av.talismanDetTimer = 0.56f;
+    av.talismanDetPos = bp;
+    av.triggerImpact(bp, 0.065f, {0.96f, 0.18f, 0.14f, 1.0f});
+
     audio_.playSfx(SfxId::TalismanDetonate);
     triggerHapticPattern(HapticPattern::SlamHeavy);
     camera_.addKick({static_cast<float>(hero_.facing) * 6.5f, 0.0f});
     vfx_.addShake(0.26f, 9.5f);
     time_.requestHitstop(cfg_.hitstopHeavy);
-    vfx_.spawnVfxBurst(YimuVfxId::FlameExplosion, bp, 128.0f, 0.34f, rng_.range(-0.4f, 0.4f), {1.f, 1.f, 1.f, 1.f}, false, false);
-    vfx_.spawnRing(bp, rad, 0.42f, {1.0f, 0.78f, 0.26f, 1.0f});
-    vfx_.spawnBurst(rng_, bp, 28, 100.f, 340.f, {1.0f, 0.86f, 0.36f, 1.0f}, 120.f);
+    vfx_.spawnRing(bp, rad, 0.42f, {1.0f, 0.28f, 0.20f, 0.95f});
+    vfx_.spawnBurst(rng_, bp, 20, 100.f, 340.f, {1.0f, 0.84f, 0.36f, 1.0f}, 120.f);
+    vfx_.spawnBurst(rng_, bp, 12, 85.f, 290.f, {0.96f, 0.22f, 0.18f, 0.95f}, 110.f);
     if (pd_.hasLumenSlam) breakTilesInRect({bp.x - 56.f, bp.y - 48.f, 112.f, 96.f}, false, true);
 
     Rect blast{bp.x - rad * 0.75f, bp.y - rad * 0.75f, rad * 1.5f, rad * 1.5f};
@@ -96,7 +109,7 @@ void Game::performLumenBlastOrSlam() {
         hero_.slamWindup = 0.095f;
         hero_.invulnTimer = std::max(hero_.invulnTimer, 0.34f);
         audio_.playSfx(SfxId::SlamWhoosh); triggerHaptics(25, 130);
-        vfx_.spawnRing(hero_.pos, 64.0f, 0.25f, {0.42f, 1.0f, 0.95f, 1.0f});
+        vfx_.spawnRing(hero_.pos, 64.0f, 0.25f, {0.38f, 1.00f, 0.76f, 0.95f});
         return;
     }
     hero_.slashActive = true; hero_.slashSeq++; hero_.slash.duration = 0.18f; hero_.slash.timer = 0.18f;
@@ -106,9 +119,11 @@ void Game::performLumenBlastOrSlam() {
     audio_.playSfx(SfxId::SlamImpact, 0.0f, 0.82f); triggerHaptics(55, 195);
     vfx_.addShake(0.18f, 7.0f);
     Vec2 blastCenter = hero_.pos + Vec2{hero_.facing * 42.0f, 0.0f};
-    vfx_.spawnVfxBurst(YimuVfxId::FlameExplosion, blastCenter, 88.0f, 0.26f, rng_.range(-0.35f, 0.35f), {1.f, 1.f, 1.f, 1.f}, hero_.facing < 0, false);
-    vfx_.spawnRing(blastCenter, 92.0f, 0.34f, {1.0f, 0.85f, 0.42f, 1.0f});
-    vfx_.spawnBurst(rng_, blastCenter, 20, 90.f, 300.f, {0.48f, 1.0f, 0.92f, 1.0f}, 120.f);
+    combat_.skills.aegisVfx.slamGroundTimer = 0.48f;
+    combat_.skills.aegisVfx.slamGroundPos = blastCenter;
+    vfx_.spawnRing(blastCenter, 92.0f, 0.34f, {1.0f, 0.86f, 0.38f, 0.92f});
+    vfx_.spawnBurst(rng_, blastCenter, 14, 90.f, 300.f, {0.42f, 1.00f, 0.78f, 1.0f}, 120.f);
+    vfx_.spawnBurst(rng_, blastCenter, 10, 80.f, 260.f, {0.96f, 0.26f, 0.20f, 0.95f}, 130.f);
 
     float rs = pd_.skillRangeScale();
     Rect blastRect{blastCenter.x - 52.0f * rs, blastCenter.y - 36.0f * rs, 104.0f * rs, 72.0f * rs};
@@ -135,19 +150,23 @@ void Game::castUnboundedCounter() {
     float rad = 145.0f * pd_.skillRangeScale();
     int dmg = getSkillBaseHitDamage(SkillId::UnboundedCounter) + pd_.soulSkillBonus(SkillId::UnboundedCounter);
     hero_.invulnTimer = std::max(hero_.invulnTimer, 0.28f);
+    auto& av = combat_.skills.aegisVfx;
+    av.unboundedTimer = 0.56f;
+    av.unboundedPos = hero_.pos;
+    av.triggerImpact(hero_.pos, 0.070f, {0.28f, 1.00f, 0.72f, 1.0f}, 0.070f);
     audio_.playSfx(SfxId::TalismanDetonate);
     triggerHapticPattern(HapticPattern::SlamHeavy);
     camera_.addKick({0.0f, 5.0f});
     vfx_.addShake(0.26f, 9.0f);
-    vfx_.spawnVfxBurst(YimuVfxId::FlameExplosion, hero_.pos, 135.0f, 0.34f, rng_.range(-0.4f, 0.4f), {1.f, 1.f, 1.f, 1.f}, false, false);
-    vfx_.spawnRing(hero_.pos, rad, 0.42f, {1.0f, 0.84f, 0.32f, 1.0f});
-    vfx_.spawnBurst(rng_, hero_.pos, 26, 120.f, 360.f, {1.0f, 0.90f, 0.42f, 1.0f}, 80.f);
+    vfx_.spawnBurst(rng_, hero_.pos, 18, 120.f, 360.f, {0.42f, 1.00f, 0.78f, 1.0f}, 80.f);
+    vfx_.spawnBurst(rng_, hero_.pos, 12, 100.f, 320.f, {1.00f, 0.86f, 0.38f, 0.95f}, 70.f);
     if (pd_.hasLumenSlam) breakTilesInRect({hero_.pos.x - rad * 0.65f, hero_.pos.y - rad * 0.65f, rad * 1.3f, rad * 1.3f}, false, true);
 
     for (auto& proj : combat_.projectiles) {
         if (proj.alive && !proj.fromPlayer && (proj.pos - hero_.pos).len() < rad) {
             proj.alive = false;
-            vfx_.spawnBurst(rng_, proj.pos, 8, 60.f, 180.f, {1.0f, 0.88f, 0.42f, 1.0f}, 0.f);
+            av.clearedProjs.push_back({proj.pos, 0.34f});
+            vfx_.spawnBurst(rng_, proj.pos, 8, 60.f, 180.f, {0.44f, 1.00f, 0.78f, 1.0f}, 0.f);
         }
     }
     Rect box{hero_.pos.x - rad * 0.85f, hero_.pos.y - rad * 0.85f, rad * 1.7f, rad * 1.7f};
@@ -171,10 +190,11 @@ void Game::castVajraAegis() {
     hero_.soul = std::max(0.0f, hero_.soul - pd_.skillSoulCost(SkillId::VajraAegis));
     hero_.anim.triggerSkillPose(YimuClipId::Parry, 0.25f);
     combat_.skills.vajraShieldTimer = 6.0f;
+    combat_.skills.aegisVfx.vajraCastAge = 0.0f;
     audio_.playSfx(SfxId::Unlock, 0.0f, 0.72f);
     triggerHaptics(35, 155);
-    vfx_.spawnRing(hero_.pos, 86.0f, 0.35f, {1.0f, 0.86f, 0.34f, 1.0f});
-    vfx_.spawnBurst(rng_, hero_.pos, 16, 60.f, 190.f, {1.0f, 0.90f, 0.42f, 0.95f}, 0.f);
+    vfx_.spawnRing(hero_.pos, 86.0f, 0.35f, {0.42f, 1.00f, 0.78f, 0.92f});
+    vfx_.spawnBurst(rng_, hero_.pos, 16, 60.f, 190.f, {1.0f, 0.88f, 0.40f, 0.95f}, 0.f);
 }
 
 void Game::castMountainBreaker() {
@@ -185,7 +205,7 @@ void Game::castMountainBreaker() {
     hero_.vel.x *= 0.25f;
     audio_.playSfx(SfxId::SlamWhoosh, 0.0f, 0.9f);
     triggerHaptics(35, 150);
-    vfx_.spawnRing(hero_.pos, 62.0f, 0.20f, {1.0f, 0.82f, 0.28f, 0.95f});
+    vfx_.spawnRing(hero_.pos, 62.0f, 0.20f, {0.42f, 1.00f, 0.78f, 0.95f});
 }
 
 } // namespace gd

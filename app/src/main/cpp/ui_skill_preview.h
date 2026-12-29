@@ -3,6 +3,9 @@
 #include "entities.h"
 #include "hero_anim.h"
 #include "ui_chrome.h"
+#include "game/render/vfx_shapes.h"
+#include "game/render/aegis_vfx_shapes.h"
+#include "game/render/astral_vfx_shapes.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -115,15 +118,7 @@ inline float loopEnvelope(float u, float fadeIn = 0.08f, float fadeOut = 0.12f) 
 }
 
 inline void drawUiStar4(Renderer& r, float x, float y, float rad, const Color& c, float rot) {
-    if (rad <= 0.3f || c.a <= 0.01f) return;
-    Vec2 pts[8];
-    for (int i = 0; i < 8; ++i) {
-        float a = rot + static_cast<float>(i) * (kPi * 0.25f);
-        float rr = (i % 2 == 0) ? rad : (rad * 0.32f);
-        pts[i] = {x + std::cos(a) * rr, y + std::sin(a) * rr};
-    }
-    Vec2 center{x, y};
-    for (int i = 0; i < 8; ++i) r.drawTriangle(center, pts[i], pts[(i + 1) % 8], c, false);
+    vfx_shapes::drawStar4(r, x, y, rad, c, rot, false, 0.32f);
 }
 
 } // namespace detail
@@ -168,7 +163,6 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
     // Dim preview softly when locked so the player can preview moves cleanly without implying unlocked
     float visA = (unlocked ? 1.0f : 0.68f) * alpha;
     constexpr float kHeroH = 66.0f;
-    constexpr float kOctRot = kPi / 8.0f;
 
     auto drawHero = [&](YimuClipId clip, float clipT, float hx, float hy, bool facingRight,
                         bool alignFeet, float aMul = 1.0f, Color tint = {1.f, 1.f, 1.f, 1.f}) {
@@ -509,27 +503,32 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
             break;
         }
         case SkillId::TaiChiParry: {
-            float hx = cx - 34.0f, hy = floorY;
+            float hx = cx - 34.0f, hy = floorY, cyP = hy - 26.0f;
             bool parried = (u >= 0.44f);
             float flash = parried ? clampf(1.0f - (u - 0.44f) / 0.28f, 0.0f, 1.0f) : 0.0f;
             if (u > 0.22f && u < 0.72f) {
                 float ra = parried ? flash : clampf((u - 0.22f) / 0.16f, 0.0f, 1.0f);
-                r.drawSoftGlow(hx, hy - 26.0f, 48.0f + flash * 18.0f, {1.0f, 0.86f, 0.36f, (0.35f + 0.35f * flash) * ra * visA * env});
-                r.drawRing(hx, hy - 26.0f, 28.0f + flash * 14.0f, 0.14f, {1.0f, 0.92f, 0.48f, ra * visA * env}, false);
+                r.drawSoftGlow(hx, cyP, 48.0f + flash * 18.0f, aegis_vfx::kJadeQi.withAlpha((0.30f + 0.35f * flash) * ra * visA * env));
+                aegis_vfx::drawInkBrushArc(r, hx, cyP, 26.0f + flash * 16.0f, -kPi * 0.54f, kPi * 0.54f, 4.0f, aegis_vfx::kJadeBright.withAlpha(ra * visA * env), false);
+                aegis_vfx::drawBaguaTicks(r, hx, cyP, 31.0f + flash * 12.0f, 36.0f + flash * 14.0f, timeSec * 2.2f, aegis_vfx::kGoldTrim.withAlpha(0.75f * ra * visA * env), 1.3f, false);
+                aegis_vfx::drawTaiChiSeal(r, hx, cyP, 20.0f + flash * 18.0f, -timeSec * 4.5f, 0.78f * ra * visA * env, flash, false);
             }
             drawHero((u > 0.22f && u < 0.72f) ? YimuClipId::Parry : YimuClipId::Idle, cyc, hx, hy, true, true, env);
             if (!parried) {
                 float px = lerpf(rightX + 8.0f, hx + 22.0f, u / 0.44f);
-                r.drawSoftGlow(px, hy - 26.0f, 22.0f, {1.0f, 0.30f, 0.46f, 0.65f * visA * env});
-                r.drawCircle(px, hy - 26.0f, 6.5f, {1.0f, 0.42f, 0.56f, visA * env}, false);
+                r.drawLine({px, cyP}, {px + 18.0f, cyP}, 4.0f, aegis_vfx::kVermilion.withAlpha(0.45f * visA * env), false);
+                r.drawCircle(px, cyP, 8.0f, aegis_vfx::kInkBlack.withAlpha(0.92f * visA * env), false);
+                r.drawCircle(px, cyP, 6.2f, aegis_vfx::kVermilion.withAlpha(visA * env), false);
+                r.drawCircle(px, cyP, 2.8f, aegis_vfx::kIvoryHot.withAlpha(visA * env), false);
             } else {
                 float rp = (u - 0.44f) / 0.56f;
                 float px = lerpf(hx + 22.0f, rightX + 12.0f, rp);
-                r.drawSoftGlow(px, hy - 26.0f, 26.0f, {1.0f, 0.88f, 0.38f, 0.75f * (1.0f - rp * 0.5f) * visA * env});
-                r.drawCircle(px, hy - 26.0f, 7.2f, {1.0f, 0.96f, 0.66f, visA * env}, false);
+                r.drawLine({px - 22.0f, cyP}, {px, cyP}, 6.0f * (1.0f - rp * 0.4f), aegis_vfx::kGoldTrim.withAlpha(0.82f * visA * env), false);
+                aegis_vfx::drawStar4(r, px, cyP, 11.0f, aegis_vfx::kIvoryHot.withAlpha(visA * env), timeSec * 12.0f, false);
                 if (flash > 0.08f) {
-                    r.drawUiYimuVfx(YimuVfxId::FlameExplosion, hx + 16.0f, hy - 26.0f, 64.0f * (1.25f - 0.3f * flash), 64.0f * (1.25f - 0.3f * flash),
-                                    false, false, 0.2f, {1.f, 0.94f, 0.72f, flash * visA});
+                    float cl = lerpf(16.0f, 56.0f, 1.0f - flash);
+                    r.drawLine({hx + 10.0f - cl, cyP - 3.0f}, {hx + 10.0f + cl, cyP + 3.0f}, 3.2f * flash + 1.0f, aegis_vfx::kIvoryHot.withAlpha(flash * visA), false);
+                    aegis_vfx::drawInkSplatter(r, hx + 12.0f, cyP, 48.0f, 8, 701, aegis_vfx::kGoldTrim.withAlpha(flash * visA), 1.0f - flash, false);
                 }
             }
             break;
@@ -545,17 +544,28 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
             drawTargetCrystal(tx, ty, bf, env);
             if (u >= 0.20f && !boom) {
                 float p = (u - 0.20f) / 0.40f;
-                r.drawRect(tx - 4.5f, ty - 11.0f, 9.0f, 22.0f, {1.0f, 0.88f, 0.36f, visA * env}, false);
-                r.drawRing(tx, ty, lerpf(32.0f, 11.0f, p), 0.14f, {1.0f, 0.94f, 0.56f, visA * env}, false);
+                aegis_vfx::drawInternalCracks(r, tx, ty, (0.3f + 0.7f * p) * visA * env, false);
+                float ringR = lerpf(32.0f, 14.0f, p);
+                aegis_vfx::drawInkBrushArc(r, tx, ty, ringR, -kPi * 0.5f, -kPi * 0.5f + kTwoPi * (1.0f - p), 2.8f, Color{1.0f, lerpf(0.84f, 0.20f, p), 0.20f, visA * env}, false, 16);
+                for (int i = 0; i < 3; ++i) {
+                    float ang = timeSec * 6.5f + static_cast<float>(i) * (kTwoPi / 3.0f);
+                    float ex = tx + std::cos(ang) * (ringR + 6.0f), ey = ty + std::sin(ang) * (ringR + 6.0f) * 0.75f;
+                    r.drawCircle(ex, ey, 3.6f, aegis_vfx::kInkBlack.withAlpha(0.9f * visA * env), false);
+                    r.drawCircle(ex, ey, 2.5f, aegis_vfx::kJadeQi.withAlpha(visA * env), false);
+                }
+                aegis_vfx::drawTalismanPaper(r, tx, ty - 2.0f, 14.0f, 26.0f, -0.05f, visA * env, p, false);
             } else if (boom && bf > 0.04f) {
-                r.drawRing(tx, ty, lerpf(22.0f, 54.0f, 1.0f - bf), 0.14f, {1.0f, 0.82f, 0.30f, bf * visA}, false);
-                r.drawUiYimuVfx(YimuVfxId::FlameExplosion, tx, ty, 76.0f * (1.14f - 0.22f * bf), 76.0f * (1.14f - 0.22f * bf),
-                                false, false, -0.3f, {1.f, 0.95f, 0.75f, bf * visA});
+                float su = 1.0f - bf;
+                aegis_vfx::drawInkSplatter(r, tx, ty, 58.0f, 10, 907, aegis_vfx::kVermilion.withAlpha(bf * visA), su, false);
+                r.drawRing(tx, ty, lerpf(20.0f, 54.0f, su), 0.14f, aegis_vfx::kVermilion.withAlpha(bf * visA), false);
+                aegis_vfx::drawBaguaTicks(r, tx, ty, lerpf(22.0f, 48.0f, su), lerpf(28.0f, 56.0f, su), -su * 2.4f, aegis_vfx::kJadeQi.withAlpha(0.85f * bf * visA), 1.6f, false);
+                if (bf > 0.45f) {
+                    aegis_vfx::drawPoSealStamp(r, tx, ty - 10.0f - su * 18.0f, 24.0f, bf * visA, -0.10f, false);
+                }
             }
             break;
         }
         case SkillId::LumenSlam: {
-            // Shows BOTH real forms in one loop: Phase A ground heavy swing (SlashSide + blast), Phase B aerial SlamDive impact.
             if (u < 0.46f) {
                 float hx = cx - 54.0f;
                 r.drawTextUtf8("地面 · 重锤破盾", stageX + 14.0f, stageY + 26.0f, 9.6f,
@@ -567,9 +577,10 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
                 float bx = hx + 64.0f;
                 drawTargetCrystal(bx + 8.0f, floorY - 26.0f, bf, env);
                 if (bf > 0.04f) {
-                    r.drawUiYimuVfx(YimuVfxId::SlashArcHeavy, bx, floorY - 26.0f, 76.0f * bf + 24.0f, 42.0f,
-                                    false, false, 0.0f, {1.f, 1.f, 1.f, bf * visA});
-                    r.drawRing(bx, floorY - 6.0f, lerpf(18.0f, 52.0f, 1.0f - bf), 0.12f, {1.0f, 0.86f, 0.38f, bf * visA}, false);
+                    aegis_vfx::drawInkBrushArc(r, bx - 12.0f, floorY - 24.0f, 36.0f, -kPi * 0.42f, kPi * 0.42f, 8.0f * bf, aegis_vfx::kInkBlack.withAlpha(0.8f * bf * visA), false);
+                    r.drawRectGradV(bx - 12.0f * bf, floorY - 78.0f, 24.0f * bf, 78.0f, aegis_vfx::kGoldTrim.withAlpha(0.0f), aegis_vfx::kJadeQi.withAlpha(0.65f * bf * visA), false);
+                    aegis_vfx::drawInkSplatter(r, bx, floorY - 20.0f, 44.0f, 8, 311, aegis_vfx::kVermilion.withAlpha(bf * visA), 1.0f - bf, false);
+                    r.drawLine({bx - 32.0f, floorY}, {bx + 32.0f, floorY}, 2.0f * bf, aegis_vfx::kVermilion.withAlpha(bf * visA), false);
                 }
             } else {
                 float au = (u - 0.46f) / 0.54f;
@@ -578,12 +589,16 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
                 bool diving = (au < 0.40f);
                 float hy = diving ? lerpf(stageY + 52.0f, floorY, detail::smooth01(au / 0.40f)) : floorY;
                 float bf = (!diving) ? clampf(1.0f - (au - 0.40f) / 0.48f, 0.0f, 1.0f) : 0.0f;
-                // Combat exits slamming straight into locomotion squash (no Land clip), so preview lands into Idle
+                if (diving) {
+                    r.drawQuadGradV({cx - 5.0f, hy - 74.0f}, {cx + 5.0f, hy - 74.0f}, {cx + 16.0f, hy - 8.0f}, {cx - 16.0f, hy - 8.0f},
+                                    aegis_vfx::kVermilion.withAlpha(0.0f), aegis_vfx::kIvoryHot.withAlpha(0.85f * visA), false);
+                }
                 drawHero(diving ? YimuClipId::SlamDive : YimuClipId::Idle, cyc, cx, diving ? (hy - 22.0f) : floorY, true, !diving, env);
                 if (!diving && bf > 0.04f) {
-                    r.drawRing(cx, floorY - 6.0f, lerpf(20.0f, 66.0f, 1.0f - bf), 0.12f, {1.0f, 0.86f, 0.38f, bf * visA}, false);
-                    r.drawUiYimuVfx(YimuVfxId::FlameExplosion, cx, floorY - 24.0f, 78.0f * (1.12f - 0.2f * bf), 68.0f,
-                                    false, false, 0.0f, {1.f, 0.92f, 0.62f, bf * visA});
+                    float su = 1.0f - bf;
+                    r.drawRectGradV(cx - 22.0f * bf, floorY - 96.0f, 44.0f * bf, 96.0f, aegis_vfx::kVermilion.withAlpha(0.0f), aegis_vfx::kJadeQi.withAlpha(0.55f * bf * visA), false);
+                    r.drawPolyOutline(cx, floorY - 4.0f, lerpf(16.0f, 70.0f, su), lerpf(6.0f, 20.0f, su), 8, 0.0f, 2.8f * bf, aegis_vfx::kJadeBright.withAlpha(bf * visA), false);
+                    aegis_vfx::drawInkSplatter(r, cx, floorY - 8.0f, 62.0f, 10, 409, aegis_vfx::kVermilion.withAlpha(bf * visA), su, false);
                 }
             }
             break;
@@ -591,60 +606,89 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
         case SkillId::UnboundedCounter: {
             bool burst = (u >= 0.34f);
             float bf = burst ? clampf(1.0f - (u - 0.34f) / 0.56f, 0.0f, 1.0f) : 0.0f;
+            float gy = floorY - 26.0f;
             if (!burst) {
                 float ch = u / 0.34f;
-                r.drawRing(cx, floorY - 26.0f, lerpf(50.0f, 18.0f, ch), 0.10f, {1.0f, 0.86f, 0.38f, ch * visA * env}, false);
+                r.drawRing(cx, gy, lerpf(48.0f, 18.0f, ch), 0.10f, aegis_vfx::kJadeQi.withAlpha(ch * visA * env), false);
             } else if (bf > 0.04f) {
-                r.drawRing(cx, floorY - 26.0f, lerpf(20.0f, 60.0f, 1.0f - bf), 0.13f, {1.0f, 0.88f, 0.36f, bf * visA}, false);
-                r.drawUiYimuVfx(YimuVfxId::FlameExplosion, cx, floorY - 26.0f, 78.0f * (1.14f - 0.22f * bf), 78.0f * (1.14f - 0.22f * bf),
-                                false, false, 0.4f, {1.f, 0.94f, 0.68f, bf * visA});
+                float su = 1.0f - bf;
+                float rad = lerpf(16.0f, 58.0f, su);
+                aegis_vfx::drawRingPx(r, cx, gy, rad + 2.0f, 6.0f * bf, aegis_vfx::kInkBlack.withAlpha(0.75f * bf * visA), false);
+                aegis_vfx::drawTaiChiSeal(r, cx, gy, rad * 0.68f, -su * 4.0f, bf * visA, bf * 0.4f, false);
+                aegis_vfx::drawBaguaTicks(r, cx, gy, rad * 0.80f, rad * 0.96f, su * 2.5f, aegis_vfx::kGoldTrim.withAlpha(0.90f * bf * visA), 1.6f, false);
+                aegis_vfx::drawRingPx(r, cx, gy, rad, 2.8f * bf + 0.8f, aegis_vfx::kJadeBright.withAlpha(bf * visA), false);
+                aegis_vfx::drawRingPx(r, cx, gy, rad * 0.90f, 1.4f * bf, aegis_vfx::kVermilion.withAlpha(0.85f * bf * visA), false);
             }
-            drawHero(YimuClipId::CastSkill, cyc, cx, floorY, true, true, env);
+            drawHero(burst ? YimuClipId::Parry : YimuClipId::CastSkill, cyc, cx, floorY, true, true, env);
             break;
         }
         case SkillId::VajraAegis: {
-            float p = 0.75f + 0.25f * std::sin(timeSec * 6.5f);
             float gy = floorY - 28.0f;
-            r.drawSoftGlow(cx, gy, 54.0f * p, {1.0f, 0.84f, 0.30f, 0.38f * visA * env});
-            r.drawPolyOutline(cx, gy, 36.0f, 36.0f, 8, timeSec * 1.4f, 2.6f, {1.0f, 0.90f, 0.44f, 0.94f * visA * env}, false);
-            r.drawPolyOutline(cx, gy, 44.0f + 4.0f * p, 44.0f + 4.0f * p, 8, -timeSec * 0.9f, 1.2f, {1.0f, 0.84f, 0.34f, 0.48f * visA * env}, false);
+            float p = 0.75f + 0.25f * std::sin(timeSec * 6.5f);
+            r.drawSoftGlow(cx, gy, 54.0f * p, aegis_vfx::kJadeQi.withAlpha(0.28f * visA * env));
+            aegis_vfx::drawBaguaTicks(r, cx, gy, 38.0f, 44.0f, -timeSec * 0.8f, aegis_vfx::kGoldTrim.withAlpha(0.45f * visA * env), 1.2f, false);
+            for (int i = 0; i < 8; ++i) {
+                float ang = timeSec * 2.0f + static_cast<float>(i) * (kTwoPi / 8.0f);
+                if (std::sin(ang) >= 0.0f) continue;
+                float x = cx + std::cos(ang) * 32.0f, y = gy + std::sin(ang) * 10.0f;
+                aegis_vfx::drawVajraArmorPlate(r, x, y, 8.5f, 16.0f, i, 0.56f * visA * env, true, false);
+            }
             drawHero(YimuClipId::Parry, cyc, cx, floorY, true, true, env);
+            for (int i = 0; i < 8; ++i) {
+                float ang = timeSec * 2.0f + static_cast<float>(i) * (kTwoPi / 8.0f);
+                if (std::sin(ang) < 0.0f) continue;
+                float x = cx + std::cos(ang) * 32.0f, y = gy + std::sin(ang) * 10.0f;
+                aegis_vfx::drawVajraArmorPlate(r, x, y, 9.5f, 18.0f, i, 0.94f * visA * env, false, false);
+            }
             break;
         }
         case SkillId::MountainBreaker: {
-            drawHero(u < 0.32f ? YimuClipId::CastSkill : YimuClipId::Idle, cyc, leftX + 6.0f, floorY, true, true, env);
-            if (u >= 0.22f) {
-                float p = (u - 0.22f) / 0.78f;
-                float sx = lerpf(leftX + 44.0f, rightX + 6.0f, p);
+            drawHero(u < 0.32f ? YimuClipId::CastSkill : YimuClipId::SlashSide2, cyc, leftX + 6.0f, floorY, true, true, env);
+            if (u < 0.24f) {
+                float wu = u / 0.24f;
+                aegis_vfx::drawBaguaTicks(r, leftX + 26.0f, floorY - 28.0f, lerpf(36.0f, 14.0f, wu), lerpf(42.0f, 20.0f, wu), -wu * 3.0f, aegis_vfx::kJadeQi.withAlpha(0.85f * visA * env), 1.4f, false);
+            } else {
+                float p = (u - 0.24f) / 0.76f;
+                float sx = lerpf(leftX + 46.0f, rightX + 2.0f, p);
                 float sy = floorY - 28.0f;
-                float sz = lerpf(24.0f, 36.0f, std::sin(p * kPi));
-                float fa = clampf((1.0f - p) * 2.6f, 0.0f, 1.0f);
-                r.drawSoftGlow(sx, sy, sz * 1.6f, {1.0f, 0.80f, 0.24f, 0.56f * fa * visA * env});
-                r.drawPoly(sx, sy, sz, sz, 8, kOctRot, {1.0f, 0.86f, 0.34f, 0.38f * fa * visA * env}, false);
-                r.drawPolyOutline(sx, sy, sz, sz, 8, kOctRot, 3.0f, {1.0f, 0.96f, 0.72f, fa * visA * env}, false);
+                float sz = lerpf(24.0f, 34.0f, std::sin(p * kPi));
+                float fa = clampf((1.0f - p) * 2.6f, 0.0f, 1.0f) * visA * env;
+                for (int k = -1; k <= 1; ++k) {
+                    float ly = sy + static_cast<float>(k) * 10.0f;
+                    r.drawLine({sx - 44.0f, ly}, {sx - 10.0f, ly}, k == 0 ? 4.2f : 2.0f, k == 0 ? aegis_vfx::kGoldTrim.withAlpha(0.85f * fa) : aegis_vfx::kJadeQi.withAlpha(0.68f * fa), false);
+                }
+                aegis_vfx::drawBaguaTicks(r, sx, sy, sz * 0.98f, sz * 1.16f, timeSec * 4.5f, aegis_vfx::kJadeQi.withAlpha(0.85f * fa), 1.4f, false);
+                aegis_vfx::drawMountainSealStamp(r, sx, sy, sz, fa, 0.0f, false);
             }
             break;
         }
         case SkillId::OriBash: {
             float ax = cx - 4.0f, ay = floorY - 38.0f;
-            bool launched = (u >= 0.44f);
-            r.drawSoftGlow(ax, ay, 34.0f, {0.35f, 1.0f, 0.95f, 0.48f * visA * env});
-            r.drawCircle(ax, ay, 9.0f, {0.72f, 1.0f, 0.98f, visA * env}, false);
+            bool launched = (u >= 0.46f);
+            float ang = -0.62f + (!launched ? std::sin((u / 0.46f) * kPi) * -0.18f : 0.0f);
+            Vec2 dir{std::cos(ang), std::sin(ang)};
+            r.drawSoftGlow(ax, ay, 34.0f, astral_vfx::kSpiritCyan.withAlpha(0.45f * visA * env));
+            r.drawCircle(ax, ay, 8.5f, astral_vfx::kIceWhite.withAlpha(0.92f * visA * env), false);
             if (!launched) {
-                float ang = -0.62f;
-                Vec2 dir{std::cos(ang), std::sin(ang)};
-                r.drawRing(ax, ay, 24.0f, 0.14f, {0.48f, 1.0f, 0.96f, 0.92f * visA * env}, false);
-                r.drawLine({ax + dir.x * 12.f, ay + dir.y * 12.f}, {ax + dir.x * 46.f, ay + dir.y * 46.f}, 3.6f, {0.48f, 1.0f, 0.96f, visA * env}, false);
-                r.drawLine({ax - dir.x * 12.f, ay - dir.y * 12.f}, {ax - dir.x * 36.f, ay - dir.y * 36.f}, 2.6f, {1.0f, 0.82f, 0.34f, visA * env}, false);
-                drawHero(YimuClipId::JumpApex, cyc, ax - 18.0f, floorY - 6.0f, true, true, env);
+                float pulse = 1.0f + 0.045f * std::sin(timeSec * 15.0f);
+                astral_vfx::drawOriBashArrow(r, ax, ay, ang, 0.56f, visA * env, pulse, false);
+                drawHero(YimuClipId::DoubleJump, cyc, ax - dir.x * 14.0f, ay - dir.y * 14.0f, true, false, env, astral_vfx::kIceWhite);
             } else {
-                float p = detail::smooth01((u - 0.44f) / 0.56f);
+                float p = detail::smooth01((u - 0.46f) / 0.54f);
                 float hx = lerpf(ax, rightX - 18.0f, p);
-                float hy = lerpf(floorY - 6.0f, stageY + 72.0f, p);
-                r.drawRing(ax, ay, lerpf(16.0f, 52.0f, p), 0.12f, {0.42f, 1.0f, 0.95f, (1.0f - p) * visA}, false);
-                float bx = lerpf(ax, leftX - 10.0f, p), by = lerpf(ay, floorY - 6.0f, p);
-                r.drawCircle(bx, by, 6.0f, {1.0f, 0.88f, 0.38f, (1.0f - p) * visA}, false);
-                drawHero(YimuClipId::DoubleJump, cyc - 0.44f * kPeriod, hx, hy, true, true, env);
+                float hy = lerpf(ay, stageY + 72.0f, p);
+                Vec2 ribbon[5];
+                for (int i = 0; i < 5; ++i) {
+                    float f = static_cast<float>(i) / 4.0f;
+                    ribbon[i] = {lerpf(ax, hx, f), lerpf(ay, hy, f) + std::sin(f * kPi) * 6.0f};
+                }
+                astral_vfx::drawTaperedRibbon(r, ribbon, 5, 12.0f * (1.0f - p * 0.4f), astral_vfx::kSpiritCyan.withAlpha(0.56f * (1.0f - p) * visA), astral_vfx::kIceWhite.withAlpha(0.94f * (1.0f - p) * visA), true, false);
+                r.drawSoftGlow(ax, ay, 56.0f * (1.0f - p * 0.3f), astral_vfx::kPeachRose.withAlpha(0.52f * (1.0f - p) * visA));
+                astral_vfx::drawStar4(r, ax, ay, 30.0f * (1.0f - p) + 4.0f, astral_vfx::kIceWhite.withAlpha((1.0f - p) * visA), 0.0f, false);
+                float bx = lerpf(ax, leftX - 6.0f, p), by = lerpf(ay, floorY - 8.0f, p);
+                r.drawLine({ax, ay}, {bx, by}, 6.0f * (1.0f - p * 0.5f), astral_vfx::kBashMagenta.withAlpha(0.84f * (1.0f - p) * visA), false);
+                astral_vfx::drawNeedleArrowStreak(r, bx, by, 22.0f, std::atan2(-dir.y, -dir.x), (1.0f - p * 0.4f) * visA, false);
+                drawHero(YimuClipId::DoubleJump, cyc - 0.46f * kPeriod, hx, hy, true, false, env);
             }
             break;
         }
@@ -653,12 +697,11 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
             drawHero(u < 0.42f ? YimuClipId::CastSkill : YimuClipId::Idle, cyc, leftX + 12.0f + recoil, floorY, true, true, env);
             if (u >= 0.14f) {
                 float p = (u - 0.14f) / 0.86f;
-                float bx = lerpf(leftX + 38.0f, rightX + 8.0f, p);
+                float bx = lerpf(leftX + 38.0f, rightX + 4.0f, p);
                 float by = floorY - 28.0f;
-                float fa = clampf((1.0f - p) * 2.4f, 0.0f, 1.0f);
-                r.drawSoftGlow(bx, by, 38.0f, {0.35f, 0.96f, 1.0f, 0.65f * fa * visA * env});
-                r.drawLine({std::max(leftX + 26.0f, bx - 44.0f), by}, {bx + 8.0f, by}, 10.0f * fa, {0.38f, 0.96f, 1.0f, 0.82f * fa * visA * env}, false);
-                r.drawSlashArc({bx - 6.0f, by}, 20.0f, 0.0f, 2.2f, 10.0f, {1.f, 1.f, 1.f, fa * visA * env}, {0.38f, 0.96f, 1.0f, fa * visA * env});
+                float fa = clampf((1.0f - p) * 2.4f, 0.0f, 1.0f) * visA * env;
+                r.drawLine({std::max(leftX + 26.0f, bx - 48.0f), by}, {bx, by}, 10.0f * fa, astral_vfx::kSpiritCyan.withAlpha(0.45f * fa), false);
+                astral_vfx::drawVoidWispBody(r, bx, by, 1.0f, 13.0f, timeSec, fa, false, false);
             }
             break;
         }
@@ -667,11 +710,16 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
             if (burst > 0.03f) {
                 float ph = stageH - 36.0f;
                 float pw = 88.0f * (0.75f + 0.30f * burst);
-                r.drawRectGradV(cx - pw * 0.5f, floorY - ph, pw, ph,
-                                {0.42f, 1.0f, 0.96f, 0.0f}, {0.58f, 1.0f, 0.98f, 0.68f * burst * visA * env}, false);
+                r.drawRectGradV(cx - pw * 0.6f, floorY - ph, pw * 1.2f, ph,
+                                Color{0.08f, 0.04f, 0.18f, 0.0f}, Color{0.08f, 0.06f, 0.24f, 0.76f * burst * visA * env}, false);
+                astral_vfx::drawTiltOrbit(r, cx, floorY + 2.0f, pw * 0.56f, 10.0f, 0.0f, 1.5f, astral_vfx::kAmberGold.withAlpha(0.84f * burst * visA * env), false);
                 for (int k = -1; k <= 1; ++k) {
                     float lx = cx + k * (pw * 0.27f);
-                    r.drawLine({lx, floorY - 6.0f}, {lx, floorY - ph + 8.0f}, 7.0f * burst, {0.92f, 1.0f, 1.0f, 0.88f * burst * visA * env}, false);
+                    float bw = (k == 0 ? 22.0f : 16.0f) * burst;
+                    r.drawQuadGradV({lx - bw * 0.2f, floorY - ph}, {lx + bw * 0.2f, floorY - ph},
+                                    {lx + bw * 0.5f, floorY}, {lx - bw * 0.5f, floorY},
+                                    astral_vfx::kSpiritCyan.withAlpha(0.0f), astral_vfx::kSpiritCyan.withAlpha(0.68f * burst * visA * env), false);
+                    r.drawLine({lx, floorY - 4.0f}, {lx, floorY - ph + 8.0f}, (k == 0 ? 5.5f : 3.8f) * burst, astral_vfx::kIceWhite.withAlpha(0.92f * burst * visA * env), false);
                 }
             }
             drawHero(YimuClipId::CastSkill, cyc, cx, floorY - 8.0f * burst, true, true, env);
@@ -681,14 +729,14 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
             float sx = leftX + 24.0f + std::cos(timeSec * 3.0f) * 8.0f;
             float sy = floorY - 58.0f + std::sin(timeSec * 4.2f) * 5.0f;
             drawHero(YimuClipId::Idle, cyc, leftX + 18.0f, floorY, true, true, env);
-            r.drawSoftGlow(sx, sy, 22.0f, {1.0f, 0.88f, 0.42f, 0.55f * visA * env});
-            r.drawRing(sx, sy, 9.5f, 0.22f, {0.52f, 1.0f, 0.98f, 0.95f * visA * env}, false);
-            r.drawCircle(sx, sy, 4.5f, {1.f, 0.98f, 0.85f, visA * env}, false);
+            astral_vfx::drawGoldenSentryOrb(r, sx, sy, 8.5f, timeSec, visA * env, false);
             float tx = rightX - 6.0f, ty = floorY - 26.0f;
             float bp = std::fmod(u * 2.0f, 1.0f);
             float bx = lerpf(sx + 8.0f, tx, bp);
             float by = lerpf(sy, ty, bp) - std::sin(bp * kPi) * 14.0f;
-            r.drawCircle(bx, by, 4.2f, {0.65f, 1.0f, 0.98f, visA * env}, false);
+            Vec2 tip{bx, by}, tail{lerpf(sx + 8.0f, tx, std::max(0.0f, bp - 0.16f)), lerpf(sy, ty, std::max(0.0f, bp - 0.16f)) - std::sin(std::max(0.0f, bp - 0.16f) * kPi) * 14.0f};
+            astral_vfx::drawJaggedBolt(r, tail, tip, 4, static_cast<int>(timeSec * 30.0f), 3.6f, astral_vfx::kSpiritCyan.withAlpha(0.84f * visA * env), 1.4f, false);
+            if (bp > 0.84f) astral_vfx::drawFieryHitSplash(r, tx, ty, (bp - 0.84f) * 1.4f, false);
             drawTargetCrystal(tx, ty, (bp > 0.84f) ? 0.9f : 0.0f, env);
             break;
         }
@@ -699,20 +747,22 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
                 float p = u / 0.50f;
                 float px = lerpf(ax + 24.0f, bx, p);
                 drawHero(YimuClipId::CastSkill, cyc, ax, floorY, true, true, env);
-                r.drawSoftGlow(px, ty, 20.0f, {0.48f, 0.92f, 1.0f, 0.72f * visA * env});
-                r.drawLine({px - 18.0f, ty}, {px + 12.0f, ty}, 2.8f, {0.62f, 0.96f, 1.0f, visA * env}, false);
-                r.drawTriangle({px + 15.0f, ty}, {px + 2.0f, ty - 5.5f}, {px + 2.0f, ty + 5.5f}, {0.95f, 1.0f, 1.0f, visA * env}, false);
+                r.drawLine({std::max(ax + 18.0f, px - 72.0f), ty}, {px, ty}, 5.5f, astral_vfx::kSpiritCyan.withAlpha(0.55f * visA * env), false);
+                astral_vfx::drawNeedleArrowStreak(r, px, ty, 32.0f, 0.0f, visA * env, false);
             } else {
                 float p = (u - 0.50f) / 0.50f;
                 float fa = 1.0f - p;
-                r.drawSoftGlow(bx, ty, 44.0f * (0.6f + 0.6f * p), {0.52f, 0.94f, 1.0f, 0.56f * fa * visA});
-                r.drawRing(bx, ty, lerpf(16.0f, 48.0f, p), 0.14f, {0.62f, 0.98f, 1.0f, fa * visA}, false);
+                if (p < 0.45f) r.drawLine({ax + 14.0f, ty}, {bx, ty}, 2.0f * (1.0f - p / 0.45f), astral_vfx::kIceWhite.withAlpha(0.85f * fa * visA), false);
+                r.drawSoftGlow(bx, ty, 44.0f * (0.6f + 0.6f * p), astral_vfx::kSpiritCyan.withAlpha(0.46f * fa * visA));
+                astral_vfx::drawRingPx(r, bx, ty, lerpf(12.0f, 48.0f, p), 2.2f * fa + 0.6f, astral_vfx::kSpiritCyan.withAlpha(fa * visA), false);
+                astral_vfx::drawRingPx(r, bx, ty, lerpf(8.0f, 34.0f, p), 1.2f * fa, astral_vfx::kIceWhite.withAlpha(fa * visA), false);
                 drawHero(YimuClipId::JumpRise, cyc - 0.50f * kPeriod, bx, floorY - std::sin(p * kPi) * 18.0f, true, true, env);
             }
             break;
         }
         case SkillId::StarfallNova: {
             drawHero(YimuClipId::CastSkill, cyc, leftX + 10.0f, floorY, true, true, env);
+            astral_vfx::drawTiltOrbit(r, cx + 10.0f, stageY + 38.0f, 78.0f, 11.0f, 0.0f, 1.2f, astral_vfx::kAmberGold.withAlpha(0.45f * visA * env), false);
             for (int k = 0; k < 5; ++k) {
                 float startU = 0.14f + k * 0.10f;
                 float bx = cx - 68.0f + k * 34.0f;
@@ -720,12 +770,12 @@ inline void renderSkillPreviewStage(Renderer& r, SkillId sk, StyleId style,
                     float bp = (u - startU) / 0.34f;
                     float fa = 1.0f - bp;
                     float bh = stageH - 34.0f;
-                    r.drawRectGradV(bx - 13.0f * fa, floorY - bh, 26.0f * fa, bh,
-                                    {0.52f, 0.92f, 1.0f, 0.0f}, {1.0f, 0.92f, 0.56f, 0.82f * fa * visA * env}, false);
-                    r.drawLine({bx, floorY - bh + 6.0f}, {bx, floorY}, 4.5f * fa, {1.f, 1.f, 1.f, fa * visA * env}, false);
-                    r.drawRing(bx, floorY - 4.0f, lerpf(8.0f, 24.0f, bp), 0.16f, {1.0f, 0.90f, 0.46f, fa * visA * env}, false);
+                    r.drawRectGradV(bx - 16.0f * fa, floorY - bh, 32.0f * fa, bh, astral_vfx::kVoidViolet.withAlpha(0.0f), astral_vfx::kVoidViolet.withAlpha(0.38f * fa * visA * env), false);
+                    r.drawRectGradV(bx - 10.0f * fa, floorY - bh, 20.0f * fa, bh, astral_vfx::kSpiritCyan.withAlpha(0.0f), astral_vfx::kAmberGold.withAlpha(0.84f * fa * visA * env), false);
+                    r.drawLine({bx, floorY - bh + 6.0f}, {bx, floorY}, 4.2f * fa, astral_vfx::kIceWhite.withAlpha(fa * visA * env), false);
+                    astral_vfx::drawFieryHitSplash(r, bx, floorY - 4.0f, bp * 0.28f, false);
                 } else if (u >= startU - 0.12f && u < startU) {
-                    r.drawRing(bx, floorY - 6.0f, 12.0f, 0.18f, {1.0f, 0.88f, 0.42f, 0.58f * visA * env}, false);
+                    astral_vfx::drawAstrolabeRing(r, bx, floorY - 6.0f, 11.0f, timeSec * 4.0f, astral_vfx::kAmberGold.withAlpha(0.75f * visA * env), 1.2f, 8, false);
                 }
             }
             break;

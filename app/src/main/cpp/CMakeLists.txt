@@ -41,6 +41,7 @@ add_library(glimmerdeep SHARED
     # =========================================================================
     game/render/world_renderer.cpp
     game/render/hero_vfx_renderer.cpp
+    game/render/astral_vfx_renderer.cpp
     game/render/hud_renderer.cpp
     game/render/debug_overlay.cpp
     ui_menus.cpp

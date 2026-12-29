@@ -32,7 +32,7 @@ Exact C++ values & rules (no hand-copied jump heights):
       Zipping 1480 px/s toward tip until dist < 24 or zipTimer >= 0.24s or pinned (<sqrt(1.5) px/step for non-bud -> wall).
       Exit: bud -> (dir*155, -445) + refresh both; wall -> (0, 8) + refresh dash only; air -> (dir*175, -45) + no refresh.
   - Spirit Butterfly hacking (game_player.cpp:1156-1243): butterfly flies with kButterflySolid collision (passes SpiritVent '%'
-    and OneWay '-', blocked by '#' and unbroken 'B'/'F' and closed gates), within kButterflyMaxDist=540px of body; must reach
+    and OneWay '-', blocked by '#' and unbroken 'B'/'F' and closed gates), within kButterflyMaxDist=760px of body; must reach
     within +/-1 tile of an unhacked 'D' node. Uses exact nodeLinks (explicit @LINK vs default box).
   - Pickups: altars unlock radius 34px (line 689), collectibles radius 28px (line 708); tile half-diagonal is 22.6px, so a
     collectible/altar tile is credited iff the player's body-center cell visits THAT tile (no 45px diagonal false credit).
@@ -101,7 +101,7 @@ def _load_named_constant(rel_path: str, const_name: str, fallback: float) -> flo
 
 
 K_HARPOON_MAX_DIST = _load_named_constant("game/hero/hero_state.h", "kHarpoonMaxDist", 248.0)
-K_BUTTERFLY_MAX_PX = _load_named_constant("game/hero/hero_state.h", "kButterflyMaxDist", 540.0)
+K_BUTTERFLY_MAX_PX = _load_named_constant("game/hero/hero_state.h", "kButterflyMaxDist", 760.0)
 
 
 class ActionMacro:

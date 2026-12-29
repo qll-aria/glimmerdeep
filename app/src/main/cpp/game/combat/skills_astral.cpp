@@ -54,18 +54,19 @@ bool Game::tryStartBash(int fromSlot) {
     hero_.bash.heldSlot = fromSlot;
     hero_.bash.kind = kind; hero_.bash.targetIdx = idx; hero_.bash.anchorPos = anchor;
     hero_.bash.timer = 1.05f;
+    combat_.skills.astralVfx.bashAimAge = 0.0f;
 
     float mx = input_.moveX(), my = input_.moveY();
     if (mx * mx + my * my > 0.12f) hero_.bash.angle = std::atan2(my, mx);
     else { Vec2 away = hero_.pos - anchor; hero_.bash.angle = (away.lenSq() > 16.0f) ? std::atan2(away.y, away.x) : -kPi * 0.5f; }
     audio_.playSfx(SfxId::BashLock); triggerHaptics(25, 110);
-    vfx_.spawnRing(anchor, 78.0f, 0.30f, {0.35f, 1.0f, 0.95f, 0.95f});
     return true;
 }
 
 void Game::updateBashAiming(float dt) {
     auto& bash = hero_.bash;
     bash.timer -= dt;
+    combat_.skills.astralVfx.bashAimAge += dt;
     if (bash.kind == BashTargetKind::Projectile && bash.targetIdx >= 0 && bash.targetIdx < static_cast<int>(combat_.projectiles.size()) && combat_.projectiles[bash.targetIdx].alive)
         bash.anchorPos = combat_.projectiles[bash.targetIdx].pos;
     else if (bash.kind == BashTargetKind::Enemy && bash.targetIdx >= 0 && bash.targetIdx < static_cast<int>(combat_.enemies.size()) && combat_.enemies[bash.targetIdx].alive)
@@ -101,7 +102,7 @@ void Game::executeBash() {
     if (bash.kind == BashTargetKind::Projectile && bash.targetIdx >= 0 && bash.targetIdx < static_cast<int>(combat_.projectiles.size()) && combat_.projectiles[bash.targetIdx].alive) {
         auto& proj = combat_.projectiles[bash.targetIdx];
         proj.fromPlayer = true; proj.isReflected = true; proj.parryable = false; proj.damage = 8; proj.life = 3.5f;
-        proj.vel = oppDir * 700.0f; proj.color = {1.0f, 0.90f, 0.38f, 1.0f};
+        proj.vel = oppDir * 700.0f; proj.color = {0.98f, 0.34f, 0.72f, 1.0f}; // Ori 2 magenta-pink reflected bolt!
     } else if (bash.kind == BashTargetKind::Enemy && bash.targetIdx >= 0 && bash.targetIdx < static_cast<int>(combat_.enemies.size()) && combat_.enemies[bash.targetIdx].alive) {
         auto& e = combat_.enemies[bash.targetIdx];
         e.stunTimer = 0.32f;
@@ -119,10 +120,20 @@ void Game::executeBash() {
         }
     }
 
+    {
+        auto& av = combat_.skills.astralVfx;
+        av.bashLaunchTimer = 0.36f;
+        av.bashAnchorPos = bash.anchorPos;
+        av.bashAngle = bash.angle;
+        av.bashTrail.clear();
+        av.bashTrail.push_back(bash.anchorPos);
+        av.bashTrail.push_back(hero_.pos);
+        av.bashTrailFadeTimer = 0.44f;
+        av.triggerFlare(bash.anchorPos, 0.12f, {1.0f, 0.68f, 0.76f, 1.0f});
+    }
     time_.requestHitstop(0.055f); vfx_.addShake(0.20f, 7.5f);
     audio_.playSfx(SfxId::BashLaunch); triggerHaptics(60, 210);
-    vfx_.spawnRing(bash.anchorPos, 115.0f, 0.35f, {0.42f, 1.0f, 0.95f, 1.0f});
-    vfx_.spawnBurst(rng_, bash.anchorPos, 22, 100.f, 340.f, {0.55f, 1.0f, 0.96f, 1.0f}, 80.f);
+    vfx_.spawnBurst(rng_, bash.anchorPos, 18, 80.f, 260.f, {0.85f, 0.98f, 1.0f, 0.95f}, 40.f);
 }
 
 void Game::performSpiritBeam() {
@@ -136,16 +147,20 @@ void Game::performSpiritBeam() {
     beam.vel = {static_cast<float>(hero_.facing) * 800.0f, 0.0f};
     beam.radius = 21.0f * pd_.skillRangeScale();
     beam.life = 1.25f; beam.parryable = false; beam.fromPlayer = true; beam.piercing = true; beam.damage = dmg;
-    beam.color = shaman ? Color{0.75f, 1.0f, 0.98f, 1.0f} : Color{0.35f, 0.96f, 1.0f, 1.0f};
+    beam.color = shaman ? Color{1.0f, 0.82f, 0.36f, 1.0f} : Color{0.34f, 0.90f, 1.0f, 1.0f};
     combat_.projectiles.push_back(beam);
+
+    auto& av = combat_.skills.astralVfx;
+    av.spiritCastTimer = 0.24f;
+    av.spiritCastPos = beam.pos;
+    av.spiritCastShaman = shaman;
 
     hero_.vel.x = -hero_.facing * 90.0f;
     if (!hero_.onGround) hero_.vel.y = std::min(hero_.vel.y, -35.0f);
     hero_.scaleX = 1.28f; hero_.scaleY = 0.80f;
     audio_.playSfx(SfxId::SpellCast); triggerHaptics(45, 175);
     vfx_.addShake(0.16f, 6.0f);
-    vfx_.spawnRing(beam.pos, shaman ? 86.0f : 68.0f, 0.28f, beam.color);
-    vfx_.spawnBurst(rng_, beam.pos, 18, 80.f, 260.f, beam.color, 0.0f);
+    vfx_.spawnBurst(rng_, beam.pos, 16, 80.f, 260.f, beam.color, 0.0f);
 }
 
 void Game::performAbyssShriek() {
@@ -169,6 +184,8 @@ void Game::performAbyssShriek() {
 
 void Game::applyShriekDamage() {
     auto& sk = combat_.skills;
+    sk.astralVfx.shriekTickFlashTimer = 0.10f;
+    sk.astralVfx.triggerFlare(sk.shriekPos, 0.08f, {0.68f, 0.56f, 1.0f, 1.0f});
     const float pillarH = 290.0f;
     float u = clampf(sk.shriekTimer / 0.38f, 0.0f, 1.0f);
     float w = sk.shriekWidth * (0.75f + 0.35f * u);
@@ -205,11 +222,12 @@ void Game::castSpiritSentry() {
     sk.sentryPos = hero_.pos + Vec2{-hero_.facing * 26.0f, -34.0f};
     audio_.playSfx(SfxId::DoubleJump);
     triggerHaptics(30, 140);
-    vfx_.spawnRing(sk.sentryPos, 62.0f, 0.32f, {0.55f, 1.0f, 0.96f, 1.0f});
+    vfx_.spawnRing(sk.sentryPos, 54.0f, 0.28f, {1.0f, 0.78f, 0.28f, 0.90f});
 }
 
 void Game::castOrTriggerBlinkArrow() {
     auto& arrow = combat_.skills.blinkArrow;
+    auto& av = combat_.skills.astralVfx;
     if (arrow.active) {
         Vec2 dest{
             clampf(arrow.pos.x, kTileSize * 1.1f, room_.widthPx() - kTileSize * 1.1f),
@@ -223,7 +241,11 @@ void Game::castOrTriggerBlinkArrow() {
         }
         if (!foundSafe) dest = hero_.pos;
         arrow.active = false;
-        vfx_.spawnBurst(rng_, hero_.pos, 16, 70.f, 220.f, {0.55f, 0.92f, 1.0f, 0.95f}, 0.f);
+        av.blinkFromPos = hero_.pos;
+        av.blinkToPos = dest;
+        av.blinkWarpTimer = 0.44f;
+        av.triggerFlare(dest, 0.13f, {0.46f, 0.94f, 1.0f, 1.0f});
+        vfx_.spawnBurst(rng_, hero_.pos, 14, 70.f, 220.f, {0.58f, 0.94f, 1.0f, 0.95f}, 0.f);
         hero_.pos = dest;
         hero_.vel = {hero_.facing * 120.0f, -240.0f};
         hero_.onGround = false; hero_.canAirDash = true; hero_.canDoubleJump = true;
@@ -231,8 +253,7 @@ void Game::castOrTriggerBlinkArrow() {
         audio_.playSfx(SfxId::BashLaunch);
         triggerHaptics(50, 185);
         float rad = 86.0f * pd_.skillRangeScale();
-        vfx_.spawnRing(hero_.pos, rad, 0.36f, {0.52f, 0.94f, 1.0f, 1.0f});
-        vfx_.spawnBurst(rng_, hero_.pos, 24, 90.f, 300.f, {0.65f, 0.98f, 1.0f, 1.0f}, 40.f);
+        vfx_.spawnBurst(rng_, hero_.pos, 20, 90.f, 290.f, {0.82f, 0.99f, 1.0f, 1.0f}, 40.f);
         Rect nova{hero_.pos.x - rad * 0.8f, hero_.pos.y - rad * 0.8f, rad * 1.6f, rad * 1.6f};
         checkLeverHits(nova);
         int dmg = getSkillBaseHitDamage(SkillId::BlinkArrow) + pd_.soulSkillBonus(SkillId::BlinkArrow);
@@ -253,17 +274,19 @@ void Game::castOrTriggerBlinkArrow() {
     arrow.pos = hero_.pos + Vec2{hero_.facing * 18.0f, -2.0f};
     arrow.vel = {static_cast<float>(hero_.facing) * 780.0f, 0.0f};
     arrow.life = 1.05f;
+    av.blinkOriginX = arrow.pos.x;
     audio_.playSfx(SfxId::SpellCast, 0.0f, 0.8f);
     triggerHaptics(20, 115);
-    vfx_.spawnRing(arrow.pos, 42.0f, 0.22f, {0.58f, 0.95f, 1.0f, 0.95f});
+    vfx_.spawnRing(arrow.pos, 36.0f, 0.20f, {0.58f, 0.95f, 1.0f, 0.86f});
 }
 
 void Game::castStarfallNova() {
     hero_.soul = std::max(0.0f, hero_.soul - pd_.skillSoulCost(SkillId::StarfallNova));
     hero_.anim.triggerCast(0.28f);
+    combat_.skills.astralVfx.starfallCastTimer = 0.72f;
+    combat_.skills.astralVfx.starfallAnchorPos = hero_.pos;
     audio_.playSfx(SfxId::ShriekCast);
     triggerHaptics(60, 195);
-    vfx_.spawnRing(hero_.pos + Vec2{0.f, -40.f}, 110.0f * pd_.skillRangeScale(), 0.38f, {1.0f, 0.90f, 0.46f, 0.95f});
 
     std::vector<std::pair<bool, int>> locks;
     if (isCurrentBossActive()) locks.push_back({true, -1});

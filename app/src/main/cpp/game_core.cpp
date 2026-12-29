@@ -180,7 +180,13 @@ void Game::stepFixed(float dt) {
     if (exitGraceTimer_ > 0.0f) exitGraceTimer_ = std::max(0.0f, exitGraceTimer_ - dt);
 
     float targetBf = hero_.butterfly.active ? 1.0f : 0.0f;
-    hero_.butterfly.modeAnim = approach(hero_.butterfly.modeAnim, targetBf, dt * 4.2f);
+    hero_.butterfly.modeAnim = approach(hero_.butterfly.modeAnim, targetBf, dt * 4.5f);
+    if (hero_.butterfly.summonFlash > 0.0f) {
+        hero_.butterfly.summonFlash = std::max(0.0f, hero_.butterfly.summonFlash - dt * 2.35f);
+    }
+    if (hero_.butterfly.snapFlash > 0.0f) {
+        hero_.butterfly.snapFlash = std::max(0.0f, hero_.butterfly.snapFlash - dt * 2.05f);
+    }
     if (!hero_.butterfly.active) hero_.butterfly.warn = approach(hero_.butterfly.warn, 0.0f, dt * 5.0f);
 
     updateUiAnims(dt);

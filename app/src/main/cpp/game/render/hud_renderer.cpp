@@ -1,5 +1,6 @@
 #include "../../game.h"
 #include "../../ui_chrome.h"
+#include "butterfly_vfx.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -8,12 +9,15 @@ namespace gd {
 
 void Game::renderHUD() {
     const float gTime = time_.globalTime();
+    const bool scoutMode = (ui_.mode == GameMode::Playing && (hero_.butterfly.active || hero_.butterfly.modeAnim > 0.35f));
     auto drawHudPill = [&](float bx, float by, float bw, float bh, const Color& rim, bool lit) {
         ui::drawBezelPill(renderer_, bx, by, bw, bh,
                           lit ? Color{0.052f, 0.082f, 0.132f, 0.90f} : Color{0.028f, 0.042f, 0.072f, 0.80f},
                           lit ? Color{0.024f, 0.040f, 0.072f, 0.94f} : Color{0.016f, 0.024f, 0.044f, 0.86f},
                           rim, 1.0f);
     };
+
+    if (!scoutMode) {
 
     float sx = 46.0f, sy = 44.0f;
     float bindNeed = pd_.hasJade(JadeId::QuickBind) ? 0.30f : 0.48f;
@@ -194,16 +198,12 @@ void Game::renderHUD() {
         renderer_.drawTextUtf8CenteredY("按 十字键↑  打开【灵泉调息台】", px, promptCY, 12.8f, ui::kIvory.withAlpha(0.98f), TextAlign::Center, true);
     }
 
-    if (ui_.mode == GameMode::Playing && hero_.butterfly.active) {
-        int sigPct = std::max(0, 100 - static_cast<int>(100.0f * (hero_.butterfly.pos - hero_.pos).len() / kButterflyMaxDist));
-        Color sigCol = (sigPct < 25) ? Color{1.0f, 0.48f, 0.42f, 1.0f} : Color{0.62f, 0.98f, 0.94f, 0.98f};
-        float bfCY = kVirtualH - 29.f;
-        ui::drawFeatheredFocusBar(renderer_, kVirtualW * 0.5f - 296.f, bfCY - 15.f, 592.f, 30.f,
-                                  {0.02f, 0.06f, 0.12f, 0.84f}, sigCol.withAlpha(0.76f), 1.0f, false, false);
-        renderer_.drawTextUtf8CenteredY("灵蝶探渊中 · 左摇杆飞行 · 穿行风道骇入阵眼 · L2 / B 回归",
-                                        kVirtualW * 0.5f - 262.f, bfCY, 12.0f, sigCol, TextAlign::Left, true);
-        char sbuf[24]; std::snprintf(sbuf, sizeof(sbuf), "SIG %d%%", sigPct);
-        renderer_.drawAsciiCenteredY(sbuf, kVirtualW * 0.5f + 262.f, bfCY, 1.30f, sigCol, TextAlign::Right);
+    } // end if (!scoutMode)
+
+    if (ui_.mode == GameMode::Playing && (hero_.butterfly.active || hero_.butterfly.modeAnim > 0.02f ||
+                                          hero_.butterfly.summonFlash > 0.01f || hero_.butterfly.snapFlash > 0.01f)) {
+        butterfly_vfx::drawScoutHud(renderer_, hero_.butterfly, hero_.pos, camPos_,
+                                    kVirtualW, kVirtualH, kButterflyMaxDist, gTime);
     }
 
     if (ui_.mode == GameMode::Playing && isCurrentBossActive()) {

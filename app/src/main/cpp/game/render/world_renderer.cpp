@@ -1,26 +1,12 @@
 #include "../../game.h"
+#include "../render/vfx_shapes.h"
+#include "../render/aegis_vfx_shapes.h"
+#include "../render/astral_vfx_shapes.h"
+#include "../render/butterfly_vfx.h"
 #include <algorithm>
 #include <cmath>
 
 namespace gd {
-
-namespace {
-
-void drawSagCordWorld(Renderer& r, Vec2 a, Vec2 b, float sag, float thickPx, const Color& c, bool glow) {
-    if (c.a <= 0.003f || thickPx <= 0.05f) return;
-    Vec2 ctrl{(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f + sag};
-    Vec2 prev = a;
-    for (int i = 1; i <= 8; ++i) {
-        float t = static_cast<float>(i) / 8.0f;
-        float u = 1.0f - t;
-        Vec2 p{u * u * a.x + 2.0f * u * t * ctrl.x + t * t * b.x,
-               u * u * a.y + 2.0f * u * t * ctrl.y + t * t * b.y};
-        r.drawLine(prev, p, thickPx, c, glow);
-        prev = p;
-    }
-}
-
-} // namespace
 
 void Game::renderWorld() {
     const float gTime = time_.globalTime();
@@ -151,21 +137,40 @@ void Game::renderWorld() {
         activeBoss_->render(renderer_, gTime);
     }
 
-    if (combat_.skills.shriekTimer > 0.0f) {
-        const auto& sk = combat_.skills;
-        float u = clampf(sk.shriekTimer / 0.38f, 0.0f, 1.0f);
-        float w = sk.shriekWidth * (0.75f + 0.35f * u), h = 290.0f;
-        renderer_.drawRectGradV(sk.shriekPos.x - w * 0.5f, sk.shriekPos.y - h, w, h, {0.42f, 1.0f, 0.96f, 0.0f}, {0.58f, 1.0f, 0.98f, 0.82f * u}, true);
-        for (int k = -1; k <= 1; ++k) renderer_.drawLine({sk.shriekPos.x + k * (w * 0.26f), sk.shriekPos.y}, {sk.shriekPos.x + k * (w * 0.26f), sk.shriekPos.y - h}, 14.0f * u, {0.92f, 1.0f, 1.0f, 0.95f * u}, true);
-    }
-
     for (const auto& proj : combat_.projectiles) {
         if (!inView(proj.pos, proj.radius * 4.0f + 56.0f)) continue;
         if (proj.piercing) {
+            // Vengeful Spirit (HK Shade Soul x Ori Spirit) / ShamanStone Ori 2 Spike (光矛!)
             float dir = (proj.vel.x >= 0.0f) ? 1.0f : -1.0f;
-            renderer_.drawSoftGlow(proj.pos.x, proj.pos.y, proj.radius * 2.9f, proj.color.withAlpha(0.84f));
-            renderer_.drawSlashArc(proj.pos - Vec2{dir * 8.f, 0.f}, proj.radius * 1.2f, dir > 0 ? 0.0f : kPi, 2.2f, 15.0f, {1.f, 1.f, 1.f, 1.f}, proj.color);
-            renderer_.drawLine(proj.pos - Vec2{dir * 46.f, 0.f}, proj.pos + Vec2{dir * 10.f, 0.f}, 12.0f, proj.color.withAlpha(0.82f), true);
+            bool isSpike = (proj.color.r > 0.8f); // ShamanStone amber-gold Spike signature!
+            if (isSpike) {
+                float tailLen = 220.0f;
+                Vec2 tailPt{proj.pos.x - dir * tailLen, proj.pos.y};
+                renderer_.drawRectGradH(std::min(tailPt.x, proj.pos.x + dir * 12.0f), proj.pos.y - proj.radius * 0.72f,
+                                        std::fabs(proj.pos.x + dir * 12.0f - tailPt.x), proj.radius * 1.44f,
+                                        dir > 0 ? Color{1.0f, 0.62f, 0.16f, 0.0f} : Color{1.0f, 0.94f, 0.74f, 0.92f},
+                                        dir > 0 ? Color{1.0f, 0.94f, 0.74f, 0.92f} : Color{1.0f, 0.62f, 0.16f, 0.0f}, true);
+                renderer_.drawLine(tailPt, proj.pos + Vec2{dir * 24.0f, 0.0f}, 6.2f, astral_vfx::kIceWhite.withAlpha(0.98f), true);
+                astral_vfx::drawVoidWispBody(renderer_, proj.pos.x, proj.pos.y, dir, proj.radius, gTime, 0.92f, true, true);
+                renderer_.drawSoftGlow(proj.pos.x, proj.pos.y, proj.radius * 3.1f, astral_vfx::kAmberGold.withAlpha(0.62f));
+            } else {
+                renderer_.drawLine(proj.pos - Vec2{dir * 96.0f, 0.0f}, proj.pos, proj.radius * 1.2f, Color{0.34f, 0.72f, 1.0f, 0.34f}, true);
+                astral_vfx::drawVoidWispBody(renderer_, proj.pos.x, proj.pos.y, dir, proj.radius, gTime, 1.0f, false, true);
+                if (renderer_.hasYimuVfx()) {
+                    float sasp = std::max(0.1f, getYimuVfxRect(YimuVfxId::SlashArcSide).aspect);
+                    float sw = proj.radius * 3.1f;
+                    renderer_.drawYimuVfx(YimuVfxId::SlashArcSide, proj.pos.x + dir * 8.0f, proj.pos.y, sw, sw / sasp,
+                                          dir < 0.0f, false, 0.0f, {0.52f, 0.92f, 1.0f, 0.78f}, true, 0);
+                }
+            }
+        } else if (proj.fromPlayer && proj.homing) {
+            // Ori 2 Sentry serrated/jagged electric cyan-white bolt!
+            Vec2 vn = (proj.vel.len() > 1.0f) ? proj.vel.normalized() : Vec2{1.0f, 0.0f};
+            int seed = static_cast<int>(gTime * 36.0f) + static_cast<int>(proj.pos.x * 0.5f);
+            astral_vfx::drawJaggedBolt(renderer_, proj.pos - vn * 38.0f, proj.pos + vn * 6.0f,
+                                       6, seed, 5.2f, astral_vfx::kSpiritCyan.withAlpha(0.84f), 2.0f, true);
+            renderer_.drawSoftGlow(proj.pos.x, proj.pos.y, 16.0f, astral_vfx::kSpiritCyan.withAlpha(0.72f));
+            astral_vfx::drawStar4(renderer_, proj.pos.x, proj.pos.y, 8.5f, astral_vfx::kIceWhite.withAlpha(0.98f), std::atan2(vn.y, vn.x), true);
         } else if (proj.isSilkNeedle && renderer_.hasYimuVfx()) {
             Vec2 vn = (proj.vel.len() > 1.0f) ? proj.vel.normalized() : Vec2{1.0f, 0.0f};
             float ang = std::atan2(vn.y, vn.x);
@@ -180,8 +185,49 @@ void Game::renderWorld() {
             float dHand = (proj.pos - hand).len();
             if (dHand > 20.0f) {
                 float a = clampf(1.0f - (dHand - 120.0f) / 380.0f, 0.0f, 1.0f) * 0.34f;
-                drawSagCordWorld(renderer_, hand, proj.pos, clampf(dHand * 0.12f, 4.0f, 22.0f), 1.0f, {1.0f, 0.88f, 0.58f, a}, false);
+                vfx_shapes::drawSagCord(renderer_, hand, proj.pos, clampf(dHand * 0.12f, 4.0f, 22.0f), 1.0f, {1.0f, 0.88f, 0.58f, a}, false);
             }
+        } else if (proj.isReflected) {
+            Vec2 vn = (proj.vel.len() > 1.0f) ? proj.vel.normalized() : Vec2{1.0f, 0.0f};
+            float ang = std::atan2(vn.y, vn.x);
+            bool isBashReflect = (proj.color.r > 0.80f && proj.color.b > 0.50f);
+            if (isBashReflect) {
+                // Exact Ori 2 deflected enemy projectile (magenta-pink/violet + pure white core!)
+                for (int k = 1; k <= 4; ++k) {
+                    float f = static_cast<float>(k) / 4.0f;
+                    Vec2 a = proj.pos - vn * (static_cast<float>(k - 1) * 16.0f);
+                    Vec2 b = proj.pos - vn * (static_cast<float>(k) * 16.0f);
+                    renderer_.drawLine(a, b, 13.0f * (1.0f - f * 0.72f), astral_vfx::kBashMagenta.withAlpha(0.82f * (1.0f - f * 0.68f)), true);
+                    renderer_.drawLine(a, b, 4.2f * (1.0f - f * 0.70f), astral_vfx::kIceWhite.withAlpha(0.95f * (1.0f - f * 0.72f)), true);
+                }
+                renderer_.drawSoftGlow(proj.pos.x, proj.pos.y, proj.radius * 4.4f, astral_vfx::kBashMagenta.withAlpha(0.76f));
+                astral_vfx::drawNeedleArrowStreak(renderer_, proj.pos.x, proj.pos.y, 34.0f, ang, 0.96f, true);
+                astral_vfx::drawStar4(renderer_, proj.pos.x, proj.pos.y, 14.0f, Color{1.0f, 0.94f, 0.99f, 0.95f}, gTime * 14.0f, true);
+            } else {
+                // High-readability Aegis Parry jade-gold deflected razor bolt!
+                for (int k = 1; k <= 4; ++k) {
+                    float f = static_cast<float>(k) / 4.0f;
+                    Vec2 a = proj.pos - vn * (static_cast<float>(k - 1) * 14.0f);
+                    Vec2 b = proj.pos - vn * (static_cast<float>(k) * 14.0f);
+                    renderer_.drawLine(a, b, 10.5f * (1.0f - f * 0.72f), Color{1.0f, 0.90f, 0.42f, 0.85f * (1.0f - f * 0.68f)}, true);
+                }
+                renderer_.drawSoftGlow(proj.pos.x, proj.pos.y, proj.radius * 4.8f, {0.44f, 1.0f, 0.76f, 0.86f});
+                aegis_vfx::drawStar4(renderer_, proj.pos.x, proj.pos.y, 18.0f, {1.0f, 0.98f, 0.84f, 1.0f}, gTime * 14.0f, true);
+                if (renderer_.hasYimuVfx()) {
+                    float tasp = std::max(0.1f, getYimuVfxRect(YimuVfxId::SlashThrust).aspect);
+                    Vec2 tc = proj.pos - vn * 14.0f;
+                    renderer_.drawYimuVfx(YimuVfxId::SlashThrust, tc.x, tc.y, 46.0f, 46.0f / tasp,
+                                          false, false, ang, {0.48f, 1.0f, 0.82f, 0.78f}, true, 0);
+                }
+            }
+        } else if (!proj.fromPlayer && proj.parryable && pd_.curStyle == StyleId::Aegis) {
+            // Nine Sols high-contrast crimson incoming warning orb with obsidian rim
+            Vec2 vn = (proj.vel.len() > 1.0f) ? proj.vel.normalized() : Vec2{-1.0f, 0.0f};
+            renderer_.drawLine(proj.pos, proj.pos - vn * 26.0f, 5.0f, {1.0f, 0.22f, 0.18f, 0.50f}, true);
+            renderer_.drawSoftGlow(proj.pos.x, proj.pos.y, proj.radius * 3.4f, {1.0f, 0.24f, 0.20f, 0.62f});
+            renderer_.drawCircle(proj.pos.x, proj.pos.y, proj.radius + 1.8f, {0.05f, 0.02f, 0.02f, 0.96f}, false);
+            renderer_.drawCircle(proj.pos.x, proj.pos.y, proj.radius, {1.0f, 0.24f, 0.22f, 1.0f}, true);
+            renderer_.drawCircle(proj.pos.x, proj.pos.y, proj.radius * 0.44f, {1.0f, 0.95f, 0.90f, 1.0f}, true);
         } else {
             renderer_.drawSoftGlow(proj.pos.x, proj.pos.y, proj.radius * 3.4f, proj.color.withAlpha(0.75f));
             renderer_.drawCircle(proj.pos.x, proj.pos.y, proj.radius, proj.color, true);
@@ -226,6 +272,10 @@ void Game::renderWorld() {
     renderer_.endWorldAndBloom(cfg_.bloomIntensity, vfx_.hurtFlash, vfx_.fadeAlpha, hero_.butterfly.modeAnim, hero_.butterfly.warn);
 
     renderer_.beginUI();
+    if (ui_.mode == GameMode::Playing) {
+        renderAegisImpactFlash();
+        renderAstralVignette();
+    }
     renderFloatingNumbers();
     if (ui_.mode == GameMode::Title) {
         renderTitleOverlay();
@@ -356,20 +406,11 @@ void Game::renderTiles(const BiomePalette& pal) {
                     break;
                 }
                 case TileType::SpiritVent: {
-                    float p = 0.55f + 0.35f * std::sin(gTime * 4.0f + r);
-                    renderer_.drawRect(x, y, kTileSize, kTileSize, {0.06f, 0.22f, 0.28f, 0.55f}, false);
-                    for (int k = 0; k < 3; ++k) {
-                        renderer_.drawLine({x + 6.f + k * 10.f, y + 2.f}, {x + 6.f + k * 10.f, y + kTileSize - 2.f}, 2.0f, {0.35f, 0.96f, 0.95f, 0.75f * p}, true);
-                    }
-                    renderer_.drawSoftGlow(x + 16.f, y + 16.f, 22.0f, {0.30f, 0.98f, 0.95f, 0.32f * p});
+                    butterfly_vfx::drawSpiritVentTile(renderer_, x, y, kTileSize, c, r, gTime);
                     break;
                 }
                 case TileType::SpiritNode: {
-                    float p = 0.65f + 0.35f * std::sin(gTime * 6.0f);
-                    Vec2 nc{x + 16.f, y + 16.f};
-                    renderer_.drawSoftGlow(nc.x, nc.y, 44.0f * p, {0.35f, 1.0f, 0.96f, 0.75f});
-                    renderer_.drawRing(nc.x, nc.y, 13.0f + p * 3.f, 0.24f, {0.42f, 1.0f, 0.98f, 0.98f}, true);
-                    renderer_.drawRotatedRect(nc.x, nc.y, 10.f, 10.f, gTime * 2.5f, {0.92f, 1.0f, 1.0f, 1.0f}, true);
+                    butterfly_vfx::drawSpiritNodeTile(renderer_, x, y, kTileSize, gTime);
                     break;
                 }
                 case TileType::BounceMushroom: {

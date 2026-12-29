@@ -138,8 +138,8 @@ void AudioEngine::spawnVoice(const Cmd& cmd) {
         case SfxId::LaserBeam:        slot->duration = 0.44f; break;
         case SfxId::TalismanStick:    slot->duration = 0.16f; break;
         case SfxId::TalismanDetonate: slot->duration = 0.48f; break;
-        case SfxId::ButterflySummon:  slot->duration = 0.34f; break;
-        case SfxId::ButterflySnap:    slot->duration = 0.28f; break;
+        case SfxId::ButterflySummon:  slot->duration = 0.50f; break;
+        case SfxId::ButterflySnap:    slot->duration = 0.36f; break;
         case SfxId::Footstep:         slot->duration = 0.055f; break;
         case SfxId::Land:             slot->duration = 0.115f; break;
         case SfxId::WallSlide:        slot->duration = 0.14f; break;
@@ -404,21 +404,31 @@ float AudioEngine::renderVoice(Voice& v, float dt) {
             break;
         }
         case SfxId::ButterflySummon: {
-            // Ethereal fluttering crystalline hum (Mystic Nymph activation)
-            float freq = lerpf(440.0f, 880.0f, u) + std::sin(v.t * 48.0f) * 28.0f;
-            v.phase += freq * dt;
-            v.phase2 += (freq * 1.5f) * dt;
-            float env = std::sin(u * kPi) * 0.95f;
-            s = (std::sin(v.phase * kTwoPi) * 0.55f + std::sin(v.phase2 * kTwoPi) * 0.30f) * env * 0.44f;
+            // Nine Sols Mystic Nymph launch: crystalline jade chime triad + airy flutter + soft sub swell
+            float root = lerpf(392.0f, 523.25f, std::sqrt(u));
+            v.phase += root * dt;
+            v.phase2 += (root * 1.50f) * dt;
+            float chimeEnv = std::exp(-u * 2.6f) * clampf(u * 24.0f, 0.0f, 1.0f);
+            float flutter = 0.72f + 0.28f * std::sin(v.t * 36.0f * kTwoPi * 0.5f);
+            float bell = (std::sin(v.phase * kTwoPi) * 0.44f +
+                          std::sin(v.phase2 * kTwoPi) * 0.28f +
+                          std::sin(v.phase2 * 2.0f * kTwoPi) * 0.16f * std::exp(-u * 5.0f)) * flutter * chimeEnv;
+            float air = fastNoise(v.noiseState) * std::sin(u * kPi) * 0.09f;
+            float sub = std::sin(v.t * lerpf(110.0f, 78.0f, u) * kTwoPi) * std::exp(-u * 5.5f) * 0.26f;
+            s = (bell + air + sub) * 0.62f;
             break;
         }
         case SfxId::ButterflySnap: {
-            // Signal tether disconnect static chirp
-            float freq = lerpf(780.0f, 210.0f, u);
+            // Holographic link break: sharp pitch-drop chirp + digital static bursts + low pop
+            float freq = lerpf(920.0f, 155.0f, std::sqrt(u));
             v.phase += freq * dt;
-            float env = std::exp(-u * 5.5f);
-            float n = fastNoise(v.noiseState) * 0.38f;
-            s = (triWave(v.phase) * 0.5f + n) * env * 0.52f;
+            v.phase2 += lerpf(145.0f, 46.0f, u) * dt;
+            float env = std::exp(-u * 4.6f);
+            float glitchGate = (std::sin(v.t * 78.0f * kTwoPi) > -0.1f) ? 1.0f : 0.28f;
+            float n = fastNoise(v.noiseState) * glitchGate * std::exp(-u * 7.2f) * 0.46f;
+            float chirp = triWave(v.phase) * 0.44f * env;
+            float thud = std::sin(v.phase2 * kTwoPi) * std::exp(-u * 9.5f) * 0.42f;
+            s = (chirp + n + thud) * 0.66f;
             break;
         }
         case SfxId::Footstep: {

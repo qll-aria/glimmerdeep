@@ -149,7 +149,8 @@ private:
     bool breakTileGroup(int groupId);
     void toggleButterfly();
     void updateButterfly(float dt);
-    void disconnectButterfly(bool snapFeedback, bool byDamage = false);
+    bool checkButterflyDamage();
+    void disconnectButterfly(ButterflyBreakReason reason);
 
     // game/combat/* & game/enemies/* — HitInstance Pipeline, 18 Skills, Ori Bash, Clawline, Enemies & BattleArenas
     int applyDamageModifiers(int baseDmg, bool aerialMelee = false) const;
@@ -208,6 +209,12 @@ private:
     void renderSilkSnareVfx();
     void renderSilkStepBodyVfx();
     void renderSilkFlurryVfx();
+    void renderAegisBackVfx();
+    void renderAegisFrontVfx();
+    void renderAegisImpactFlash();
+    void renderAstralBackVfx();
+    void renderAstralFrontVfx();
+    void renderAstralVignette();
     void renderEnemies();
     void renderFloatingNumbers();
     void renderHUD();

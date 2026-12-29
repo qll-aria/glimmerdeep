@@ -77,17 +77,71 @@ struct BashRuntime {
     }
 };
 
+enum class ButterflyBreakReason : uint8_t {
+    Manual = 0,
+    OutOfRange,
+    HeroHurt,
+    ButterflyHurt
+};
+
 struct ButterflyRuntime {
+    static constexpr int kTrailCap = 14;
+    static constexpr float kHalfSize = 6.5f;
+
     bool active = false;
     Vec2 pos{0.0f, 0.0f};
+    Vec2 vel{0.0f, 0.0f};
     float modeAnim = 0.0f;
     float warn = 0.0f;
     float hackTimer = 0.0f;
 
+    // Presentation & transition timers (zero physics/economy impact)
+    float wingPhase = 0.0f;
+    float tilt = 0.0f;
+    float speedNorm = 0.0f;
+    float trailSampleTimer = 0.0f;
+    float summonFlash = 0.0f;
+    float snapFlash = 0.0f;
+    float spawnGrace = 0.0f;
+    bool snapWasHit = false;
+    Vec2 trail[kTrailCap]{};
+    int trailCount = 0;
+    int trailHead = 0; // Index of oldest valid slot when full
+    bool hasHackTarget = false;
+    Vec2 hackTargetPos{0.0f, 0.0f};
+
+    Rect bounds() const {
+        return {pos.x - kHalfSize, pos.y - kHalfSize, kHalfSize * 2.0f, kHalfSize * 2.0f};
+    }
+
+    void resetTrail(Vec2 seed) {
+        trailCount = 0;
+        trailHead = 0;
+        trailSampleTimer = 0.0f;
+        for (int i = 0; i < kTrailCap; ++i) trail[i] = seed;
+    }
+
+    void pushTrail(Vec2 p) {
+        if (trailCount < kTrailCap) {
+            trail[trailCount++] = p;
+        } else {
+            trail[trailHead] = p;
+            trailHead = (trailHead + 1) % kTrailCap;
+        }
+    }
+
     void clear() {
         active = false;
+        vel = {0.0f, 0.0f};
         warn = 0.0f;
         hackTimer = 0.0f;
+        tilt = 0.0f;
+        speedNorm = 0.0f;
+        trailCount = 0;
+        trailHead = 0;
+        trailSampleTimer = 0.0f;
+        spawnGrace = 0.0f;
+        hasHackTarget = false;
     }
 };
 
@@ -96,7 +150,7 @@ struct HeroState {
     static constexpr float kHeight = 28.0f;
     static constexpr float kBashRange = 88.0f;
     static constexpr float kHarpoonMaxDist = 248.0f;
-    static constexpr float kButterflyMaxDist = 540.0f;
+    static constexpr float kButterflyMaxDist = 760.0f;
 
     // Formal active HSM state
     HeroStateId state = HeroStateId::Locomotion;
@@ -207,9 +261,7 @@ struct HeroState {
                 bash.aiming = false;
                 break;
             case HeroStateId::Butterfly:
-                butterfly.active = false;
-                butterfly.warn = 0.0f;
-                butterfly.hackTimer = 0.0f;
+                butterfly.clear();
                 break;
             case HeroStateId::Locomotion:
                 break;

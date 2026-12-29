@@ -1,5 +1,6 @@
 #include "../../game.h"
 #include "../data/content_registry.h"
+#include "../render/aegis_vfx_shapes.h"
 #include <algorithm>
 #include <cmath>
 
@@ -267,6 +268,10 @@ void Game::renderEnemies() {
         }
         if (e.rootTimer > 0.0f) {
             renderer_.drawArcLine({e.pos.x, e.pos.y + e.h * 0.5f - 2.0f}, 22.0f, 0.0f, kTwoPi, 24, 1.4f, {0.72f, 1.0f, 0.92f, 0.55f}, true);
+        }
+        if (combat_.skills.talisman.active && combat_.skills.talisman.targetEnemyId == e.id) {
+            float hot = 1.0f - clampf(combat_.skills.talisman.timer / std::max(0.01f, combat_.skills.talisman.maxTimer), 0.0f, 1.0f);
+            aegis_vfx::drawInternalCracks(renderer_, e.pos.x, e.pos.y, 0.25f + 0.75f * hot, true);
         }
         if (!e.indestructible && (e.hp < e.maxHp || e.internalDmg > 0)) {
             float bw = 28.0f, ratio = clampf(static_cast<float>(e.hp) / static_cast<float>(e.maxHp), 0.0f, 1.0f);

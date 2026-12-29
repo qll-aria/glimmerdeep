@@ -35,7 +35,57 @@ struct SkillRuntime {
     Vec2 crossFxOrigin{0.0f, 0.0f};
     Vec2 crossFxEnd{0.0f, 0.0f};
 
-    // Aegis Crest (玄罡) active effects
+    // Aegis Crest (玄罡) active effects + pure visual choreography (Nine Sols Taopunk)
+    struct ClearedProjVisual {
+        Vec2 pos{0.0f, 0.0f};
+        float timer = 0.0f;
+    };
+    struct AegisVfxState {
+        float impactTimer = 0.0f;
+        float impactMaxTimer = 0.055f;
+        Vec2 impactPos{0.0f, 0.0f};
+        Color impactTint{0.95f, 0.20f, 0.16f, 1.0f};
+        float heroFlashTimer = 0.0f;
+        float heroFlashMax = 0.055f;
+        float parrySuccessTimer = 0.0f;
+        Vec2 parrySuccessPos{0.0f, 0.0f};
+        float talismanStickAge = 0.0f;
+        Vec2 talismanHandPos{0.0f, 0.0f};
+        float talismanDetTimer = 0.0f;
+        Vec2 talismanDetPos{0.0f, 0.0f};
+        float slamGroundTimer = 0.0f;
+        Vec2 slamGroundPos{0.0f, 0.0f};
+        float slamAirImpactTimer = 0.0f;
+        Vec2 slamAirImpactPos{0.0f, 0.0f};
+        float unboundedTimer = 0.0f;
+        Vec2 unboundedPos{0.0f, 0.0f};
+        float vajraCastAge = 0.0f;
+        float vajraBreakTimer = 0.0f;
+        Vec2 vajraBreakPos{0.0f, 0.0f};
+        float mountainLaunchTimer = 0.0f;
+        Vec2 mountainLaunchPos{0.0f, 0.0f};
+        float mountainEndTimer = 0.0f;
+        Vec2 mountainEndPos{0.0f, 0.0f};
+        std::vector<ClearedProjVisual> clearedProjs;
+
+        void triggerImpact(Vec2 pos, float dur, const Color& tint, float heroFlashDur = 0.0f) {
+            impactPos = pos;
+            impactTimer = impactMaxTimer = dur;
+            impactTint = tint;
+            if (heroFlashDur > 0.0f) {
+                heroFlashTimer = heroFlashMax = heroFlashDur;
+            }
+        }
+        void reset() {
+            impactTimer = heroFlashTimer = 0.0f;
+            parrySuccessTimer = talismanStickAge = talismanDetTimer = 0.0f;
+            slamGroundTimer = slamAirImpactTimer = 0.0f;
+            unboundedTimer = vajraCastAge = vajraBreakTimer = 0.0f;
+            mountainLaunchTimer = mountainEndTimer = 0.0f;
+            clearedProjs.clear();
+        }
+    };
+
     float parryWindow = 0.0f;
     ActiveTalisman talisman{};
     float vajraShieldTimer = 0.0f;
@@ -43,8 +93,57 @@ struct SkillRuntime {
     MountainSealWave mountainSeal{};
     bool mountainHitBoss = false;
     std::vector<int> mountainHitEnemyIds;
+    AegisVfxState aegisVfx{};
 
-    // Astral Crest (星咏) active effects
+    // Astral Crest (星咏) active effects + pure visual choreography (Ori 2 x HK)
+    struct FieryHitVisual {
+        Vec2 pos{0.0f, 0.0f};
+        float age = 0.0f;
+    };
+    struct AstralVfxState {
+        float bashAimAge = 0.0f;
+        float bashLaunchTimer = 0.0f;
+        Vec2 bashAnchorPos{0.0f, 0.0f};
+        float bashAngle = -kPi * 0.5f;
+        std::vector<Vec2> bashTrail;
+        float bashTrailFadeTimer = 0.0f;
+
+        float spiritCastTimer = 0.0f;
+        Vec2 spiritCastPos{0.0f, 0.0f};
+        bool spiritCastShaman = false;
+
+        float shriekTickFlashTimer = 0.0f;
+        float sentryShotFlashTimer = 0.0f;
+
+        float blinkOriginX = 0.0f;
+        float blinkWarpTimer = 0.0f;
+        Vec2 blinkFromPos{0.0f, 0.0f};
+        Vec2 blinkToPos{0.0f, 0.0f};
+
+        float starfallCastTimer = 0.0f;
+        Vec2 starfallAnchorPos{0.0f, 0.0f};
+        std::vector<FieryHitVisual> fieryHits;
+
+        float flareTimer = 0.0f;
+        float flareMaxTimer = 0.12f;
+        Vec2 flarePos{0.0f, 0.0f};
+        Color flareAccent{0.38f, 0.88f, 1.0f, 1.0f};
+
+        void triggerFlare(Vec2 pos, float dur, const Color& accent) {
+            flarePos = pos;
+            flareTimer = flareMaxTimer = dur;
+            flareAccent = accent;
+        }
+        void reset() {
+            bashAimAge = bashLaunchTimer = bashTrailFadeTimer = 0.0f;
+            bashTrail.clear();
+            spiritCastTimer = shriekTickFlashTimer = sentryShotFlashTimer = 0.0f;
+            blinkWarpTimer = starfallCastTimer = 0.0f;
+            fieryHits.clear();
+            flareTimer = 0.0f;
+        }
+    };
+
     float shriekTimer = 0.0f;
     Vec2 shriekPos{0.0f, 0.0f};
     float shriekWidth = 136.0f;
@@ -55,6 +154,7 @@ struct SkillRuntime {
     Vec2 sentryPos{0.0f, 0.0f};
     BlinkArrowState blinkArrow{};
     std::vector<StarfallBeam> starfallBeams;
+    AstralVfxState astralVfx{};
 
     void resetForRoom() {
         for (int i = 0; i < 3; ++i) {
@@ -81,6 +181,7 @@ struct SkillRuntime {
         mountainSeal.active = false;
         mountainHitBoss = false;
         mountainHitEnemyIds.clear();
+        aegisVfx.reset();
         shriekTimer = 0.0f;
         shriekTicksLeft = 0;
         shriekTickCd = 0.0f;
@@ -88,6 +189,7 @@ struct SkillRuntime {
         sentryFireCd = 0.0f;
         blinkArrow.active = false;
         starfallBeams.clear();
+        astralVfx.reset();
     }
 };
 
