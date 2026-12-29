@@ -82,7 +82,7 @@
 
 **可以真正并行、互不撞文件的任务（分配独立分支仍最稳）**：
 - 两个 AI 分别改**不同房间**的 `assets/levels/r*.txt`（前提是不共改 `world.txt`）。
-- 纯表现层原型：各自在 `D:\RP6\prototypes\` 下新建独立子目录做 HTML 原型（**严禁覆盖织丝原版标杆 HTML**）。
+- 纯表现层原型：如需新做 HTML 原型，在独立的新目录下新建（旧 `D:\RP6\prototypes\` 已由用户于 2026-12-29 确认全部删除，织丝/玄罡/星咏三套原型均已随实装退役）。
 - 改同一个独立函数体内部、不改函数签名、不加新成员变量的局部修 bug（仍需 Git 分支 + 合并后重跑门禁）。
 
 **必须串行，或用独立 Git 分支改完后由单一整合者合并的「共享热点文件」**：
@@ -289,12 +289,14 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
    - **推进方向**：先做 1 个「试验改造区」（例如挑 `r5` 菌菇竖井外围或 `r6` 水晶廊做样板，加平台错落、挑檐封锁藏物密室、盾卫+炮台+飞行怪小组合、飞针跑酷奖励线），用双标尺 BFS + 掌机槽 3 实玩验证「新档裸装能打、老手不无聊」，**样板经用户试玩认可后再推广到其他房间**。
    - **Boss 数值/招式**：Boss HP 当前约 95 / 120 / 150（`boss.cpp` / `bosses_extra.cpp`）。若要精调 Boss 血量/阶段/招式密度，先提方案问用户再动；**严禁**让普通灵诀绕过削韧直接眩晕（防永久罚站，见 §1.6），也**严禁**靠砍飞针/瞬移性能来抬难度。
 
-### 4.5 灵诀表现层后续（仅用户点单时做，玄罡/星咏未点单不动）
-- **已完成**：织丝灵印 6 招（丝线飞针含用户勾选「附加微光丝星」、丝刃风暴、千丝穿刺、迅影连步、缚丝灵阱、织影瞬华）+ 灵泉星轮对应预览同步。
-- **未做（待用户点单）**：玄罡灵印 6 招、星咏灵印 6 招的战斗表现升级。**用户不点单就不主动改。**
-- **用户点单后的固定流程（织丝已走通，照抄即可）**：
-  1. **电脑端 HTML 原型**：直接复用 `D:\RP6\prototypes\silk_proto_src\` 的模块化框架（`template.html`、`proto_core.js`、`proto_sim.js`、`proto_render.js`、`proto_ui.js`），改完运行 `python D:\RP6\prototypes\silk_proto_src\pack.py` 重新生成单文件 HTML 给用户双击打开看（内嵌 base64 贴图、新旧同屏同步回放、倍速/拖轴/空地切换）。
-     - **⚠️ `D:\RP6\prototypes` 目录已由用户拍板长期保留**（用户原话：留着下次做另外两个流派技能时用），供玄罡/星咏原型直接复用框架，并可用 `silk_skill_anim_proto.html` 作为织丝 6 招已获认可的效果标杆对照。**任何「清理无用文件 / 清理原型临时产物」的环节都严禁删除这个目录**（做新流派时新建子目录或在 `silk_proto_src` 另存副本修改，不要破坏织丝原版的 HTML 标杆）。
+### 4.5 灵诀表现层记录（三套灵印 18 招已全部完成）
+- **已完成（全部三套 18 招）**：
+  - 织丝灵印 6 招（丝线飞针含用户勾选「附加微光丝星」、丝刃风暴、千丝穿刺、迅影连步、缚丝灵阱、织影瞬华）+ 灵泉实时预览同步；
+  - 玄罡灵印 6 招九日道朋克（Taopunk）风表现升级（`aegis_vfx_shapes.h`、`AegisVfxState`）+ 灵泉实时预览同步；
+  - 星咏灵印 6 招奥日2 × 空洞骑士表现升级（`astral_vfx_shapes.h`、`astral_vfx_renderer.cpp`、`AstralVfxState`）+ 共享绘图原语抽取（`vfx_shapes.h`）+ 灵泉实时预览同步。
+- **未做（待用户点单）**：暂无点单项；用户不点单不主动改。
+- **后续若再做新表现的固定流程**：
+  1. **电脑端 HTML 原型**：旧 `D:\RP6\prototypes\` 目录已由用户于 2026-12-29 确认全部删除（三套原型均随实装退役）；如需再做新表现原型，新建独立目录/单文件 HTML 给用户双击打开看（内嵌贴图、新旧同屏同步回放、倍速/拖轴对照）。
   2. **硬约束**：原型里新旧两边必须跑**同一个 120Hz 仿真器**，保证位置、弹道、跳伤时刻、伤害数字完全一致，只改 pose 帧编排与视觉层；让用户明确勾选哪几招通过、哪些要微调。
   3. **C++ 只改表现层**：
      - 判定盒、伤害表 `getSkillBaseHitDamage`、耗灵、CD、位移、破墙判定**一行不动**；
@@ -354,13 +356,12 @@ python D:/RP6/glimmerdeep/tools/run_engine_selftest.py
 | 历史审查与位移基准（已收编） | 原 `D:\RP6\review_report_*.md` / `movement_envelope_baseline_*.md` | 两份外部 `.md` 原文件已不在磁盘上；全部真伪核对与核心位移尺寸红线已直接收编在本文 **§3.2** 与 **§4.4** |
 | 引擎封板与拓展契约 | `D:\RP6\glimmerdeep\ENGINE_CONTRACT.md` | 引擎模块边界、新技能/新怪（原型链式配置）/新 Boss/新机关标准插槽与自动门禁说明（含 A~D 加固后口径） |
 | Git 基线与版本保护 | `D:\RP6\glimmerdeep`（`.git`，远端 `origin` = `https://github.com/qll-aria/glimmerdeep`，**公开仓库**）+ 标签 `v1.0-foundation-seal` | 原 `D:\RP6\glimmerdeep.zip` 与 `D:\RP6\backups\` 已由用户删除；回退参照用 `git show`/`git diff` 对照标签，**禁止擅自 reset/clean** |
-| 织丝技能原型 HTML | `D:\RP6\prototypes\silk_skill_anim_proto.html` | 用户已确认的织丝 6 招效果参照，双击离线可开（**用户拍板保留，勿删**） |
-| 原型源码与打包器 | `D:\RP6\prototypes\silk_proto_src\` | `pack.py` 一键重打 HTML；做玄罡/星咏原型时复用此框架（**用户拍板保留，勿删**） |
+| 灵诀表现原型（已删除） | 原 `D:\RP6\prototypes\`（织丝/玄罡/星咏三套 HTML + `*_proto_src`） | 三套灵印实装完成后，用户于 2026-12-29 确认**全部删除**；视觉标杆以当前 Git 中的实战渲染与 `ui_skill_preview.h` 为准 |
 | 亦木美术素材 | `D:\RP6\亦木皮肤-RP6` | 用户提供的皮肤素材目录 |
 | 丝之歌原作目录（Mono 版） | `D:\Silkso\Hollow Knight Silksong` | 只读调研参考：`Assembly-CSharp.dll`（`MapZone`、`PlayerData`、`TransitionPoint`、`PersistentBoolItem`、`BattleScene` 等）、`catalog.bin`（590 场景） |
 | 丝之歌手感参考视频（掌机内） | `/sdcard/Movies/screen-20261227-122427.mp4`（飞针）<br>`/sdcard/Movies/screen-20261227-122555.mp4`（瞬移 Dash） | 若用户疑问手感，可用 `.venv` 的 cv2 抽帧对照原作 |
 | 一键真机自测脚本 | `D:\RP6\glimmerdeep\tools\run_engine_selftest.py` | 自动交叉编译（`-UNDEBUG`+`-Werror`）、推 `/data/local/tmp` 跑 6 套件、校验真实存档哈希不变并自动清理 |
-| 工作区持久记忆（工程外目录） | `D:\RP6\.workbuddy\memory\MEMORY.md`<br>`D:\RP6\.workbuddy\memory\2026-12-27.md`<br>`D:\RP6\.workbuddy\memory\2026-12-28.md` | 红线速记与每日变更日志（在工程目录外，不进 Git 仓库） |
+| 工作区持久记忆（工程外目录） | `D:\RP6\.workbuddy\memory\MEMORY.md`<br>`D:\RP6\.workbuddy\memory\2026-12-27.md`<br>`D:\RP6\.workbuddy\memory\2026-12-28.md`<br>`D:\RP6\.workbuddy\memory\2026-12-29.md` | 红线速记与每日变更日志（在工程目录外，不进 Git 仓库） |
 
 ---
 
