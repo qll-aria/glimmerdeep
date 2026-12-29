@@ -48,6 +48,11 @@ void Game::recordDummyDamage(int dmg) {
     combat_.dummy.idleTimer = 3.6f;
 }
 
+void Game::applyHitTagsToEnemy(Enemy& e, uint32_t hitTags) {
+    if (!e.alive) return;
+    if ((hitTags & HitTag::BreakShield) != 0u) e.shielded = false;
+}
+
 void Game::applyHitToEnemy(Enemy& e, const HitInstance& hit) {
     if (!e.alive) return;
     if (hit.applyKnockback && !e.indestructible) e.vel = hit.knockback;
@@ -59,7 +64,7 @@ void Game::applyHitToEnemy(Enemy& e, const HitInstance& hit) {
 void Game::damageEnemy(Enemy& e, int dmg, bool crit, int addInternal, const char* suffix, uint32_t hitTags) {
     if (!e.alive) return;
     bool aerialMelee = ((hitTags & HitTag::AerialMelee) != 0u);
-    if ((hitTags & HitTag::BreakShield) != 0u) e.shielded = false;
+    applyHitTagsToEnemy(e, hitTags);
 
     if (dmg > 0 && e.maxPoise > 1 && !e.indestructible) {
         bool heavyHit = ((hitTags & (HitTag::HeavyMelee | HitTag::Skill | HitTag::ParryReflect | HitTag::BreakShield)) != 0u);
@@ -454,8 +459,8 @@ void Game::updateSpecialEffects(float dt) {
             if (sprung) {
                 sk.snareTrap.active = false;
                 grantFlowingSilkRefund(8.0f);
-                audio_.playSfx(SfxId::Parry, 0.0f, 0.8f);
-                triggerHaptics(45, 175);
+                audio_.playSfx(SfxId::SilkSnareCatch, 0.0f, 0.9f);
+                triggerHapticPattern(HapticPattern::SilkSnareCatch);
                 vfx_.spawnRing(sk.snareTrap.pos, sk.snareTrap.radius * 1.9f, 0.34f, {0.82f, 1.0f, 0.98f, 1.0f});
                 vfx_.spawnBurst(rng_, sk.snareTrap.pos, 22, 80.f, 260.f, {0.75f, 1.0f, 0.98f, 1.0f}, 40.f);
             }
@@ -480,6 +485,7 @@ void Game::updateSpecialEffects(float dt) {
             vfx_.spawnAfterimage({fxStrikePos, 0.78f, sk.flurryFacing, {1.0f, 0.55f, 0.32f, 0.80f},
                                   getYimuClipMeta((sk.flurryHitsLeft % 2 == 0) ? YimuClipId::SlashSide1 : YimuClipId::SlashSide2).startFrame + 1, true});
             audio_.playSfx(SfxId::Slash, 0.0f, finalHit ? 1.0f : 0.72f);
+            triggerHaptics(finalHit ? 18 : 9, finalHit ? 195 : (105 + hitIdx * 16));
             vfx_.spawnRing(strikePos, finalHit ? 72.f : 40.f, 0.20f, {1.0f, 0.82f, 0.45f, finalHit ? 0.46f : 0.28f});
             int base = getSkillBaseHitDamage(SkillId::PhantomFlurry);
             int dmg = (finalHit ? base * 2 : base) + pd_.soulSkillBonus(SkillId::PhantomFlurry);
@@ -505,8 +511,8 @@ void Game::updateSpecialEffects(float dt) {
             sk.mountainSeal.timer = sk.mountainSeal.maxTimer = 0.55f;
             sk.mountainHitBoss = false;
             sk.mountainHitEnemyIds.clear();
-            audio_.playSfx(SfxId::TalismanDetonate);
-            triggerHapticPattern(HapticPattern::SlamHeavy);
+            audio_.playSfx(SfxId::MountainBreakerQuake);
+            triggerHapticPattern(HapticPattern::MountainBreakerQuake);
             camera_.addKick({static_cast<float>(hero_.facing) * 7.5f, 0.0f});
             vfx_.addShake(0.28f, 10.5f);
             time_.requestHitstop(cfg_.hitstopHeavy);
@@ -614,7 +620,8 @@ void Game::updateSpecialEffects(float dt) {
                 sb.struck = true;
                 sk.astralVfx.fieryHits.push_back({sb.pos + Vec2{0.0f, 8.0f}, 0.0f});
                 sk.astralVfx.triggerFlare(sb.pos, 0.07f, {1.0f, 0.88f, 0.52f, 1.0f});
-                audio_.playSfx(SfxId::SpellCast, 0.0f, 0.65f);
+                audio_.playSfx(SfxId::StarfallNovaImpact, 0.0f, 0.68f);
+                triggerHaptics(13, 135);
                 vfx_.spawnRing(sb.pos, 72.0f * pd_.skillRangeScale(), 0.28f, {1.0f, 0.90f, 0.45f, 0.95f});
                 vfx_.spawnBurst(rng_, sb.pos, 14, 70.f, 240.f, {1.0f, 0.72f, 0.26f, 1.0f}, 90.f);
                 float hw = 42.0f * pd_.skillRangeScale();
@@ -658,7 +665,10 @@ void Game::updateSpecialEffects(float dt) {
             if (isCurrentBossActive() && box.intersects(currentBossBounds())) {
                 if (damageCurrentBoss(dmg, false, hero_.pos)) hitAny = true;
             }
-            if (hitAny) grantFlowingSilkRefund(2.5f);
+            if (hitAny) {
+                grantFlowingSilkRefund(2.5f);
+                triggerHaptics(8, 95);
+            }
         }
     }
 
@@ -672,7 +682,8 @@ void Game::updateSpecialEffects(float dt) {
                 float cs = pd_.skillRangeScale();
                 Rect cutBox{std::min(sc.a.x, sc.b.x) - 18.f * cs, std::min(sc.a.y, sc.b.y) - 24.f * cs,
                             std::fabs(sc.b.x - sc.a.x) + 36.f * cs, std::fabs(sc.b.y - sc.a.y) + 48.f * cs};
-                audio_.playSfx(SfxId::Slash, 0.0f, 0.8f);
+                audio_.playSfx(SfxId::CrossStitchCut, 0.0f, 0.85f);
+                triggerHaptics(10, 115);
                 bool hitAny = false;
                 for (auto& e : combat_.enemies) {
                     if (e.alive && cutBox.intersects(e.bounds())) { damageEnemy(e, dmg, true, 0, "", HitTag::Skill | HitTag::BreakShield); hitAny = true; }
@@ -717,7 +728,7 @@ void Game::updateSpecialEffects(float dt) {
                 p.color = {0.34f, 0.92f, 1.0f, 1.0f};
                 combat_.projectiles.push_back(p);
                 sk.astralVfx.sentryShotFlashTimer = 0.16f;
-                audio_.playSfx(SfxId::MenuMove, 0.0f, 0.7f);
+                audio_.playSfx(SfxId::SpiritSentryShot, 0.0f, 0.62f);
             }
         }
     }

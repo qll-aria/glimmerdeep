@@ -154,7 +154,7 @@ def main() -> int:
             print(ex.stdout.strip())
             if ex.stderr.strip():
                 print(ex.stderr.strip(), file=sys.stderr)
-            test_ok = (ex.returncode == 0 and "ALL 6 SUITES PASSED!" in ex.stdout)
+            test_ok = (ex.returncode == 0 and "ALL 7 SUITES PASSED!" in ex.stdout)
         finally:
             run([str(adb), "shell", f"rm -f {REMOTE_BIN}"])
             run([str(adb), "shell", f"rm -rf {REMOTE_TEST_SAVES}"])
@@ -167,7 +167,7 @@ def main() -> int:
     if not saves_untouched:
         die("Real game save fingerprint changed or unreadable during self-test!", code=1)
 
-    print("[SELFTEST] PASS: ALL 6 SUITES PASSED on RP6 ARM64 (assertions active, -Werror clean, real saves untouched).")
+    print("[SELFTEST] PASS: ALL 7 SUITES PASSED on RP6 ARM64 (assertions active, -Werror clean, real saves untouched).")
     return 0
 
 

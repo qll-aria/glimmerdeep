@@ -59,7 +59,7 @@ bool Game::tryStartBash(int fromSlot) {
     float mx = input_.moveX(), my = input_.moveY();
     if (mx * mx + my * my > 0.12f) hero_.bash.angle = std::atan2(my, mx);
     else { Vec2 away = hero_.pos - anchor; hero_.bash.angle = (away.lenSq() > 16.0f) ? std::atan2(away.y, away.x) : -kPi * 0.5f; }
-    audio_.playSfx(SfxId::BashLock); triggerHaptics(25, 110);
+    audio_.playSfx(SfxId::AstralBashLock); triggerHapticPattern(HapticPattern::AstralBashLock);
     return true;
 }
 
@@ -132,7 +132,7 @@ void Game::executeBash() {
         av.triggerFlare(bash.anchorPos, 0.12f, {1.0f, 0.68f, 0.76f, 1.0f});
     }
     time_.requestHitstop(0.055f); vfx_.addShake(0.20f, 7.5f);
-    audio_.playSfx(SfxId::BashLaunch); triggerHaptics(60, 210);
+    audio_.playSfx(SfxId::BashLaunch); triggerHapticPattern(HapticPattern::AstralBashLaunch);
     vfx_.spawnBurst(rng_, bash.anchorPos, 18, 80.f, 260.f, {0.85f, 0.98f, 1.0f, 0.95f}, 40.f);
 }
 
@@ -158,7 +158,7 @@ void Game::performSpiritBeam() {
     hero_.vel.x = -hero_.facing * 90.0f;
     if (!hero_.onGround) hero_.vel.y = std::min(hero_.vel.y, -35.0f);
     hero_.scaleX = 1.28f; hero_.scaleY = 0.80f;
-    audio_.playSfx(SfxId::SpellCast); triggerHaptics(45, 175);
+    audio_.playSfx(SfxId::SpiritBeamCast); triggerHapticPattern(HapticPattern::SpiritBeamCast);
     vfx_.addShake(0.16f, 6.0f);
     vfx_.spawnBurst(rng_, beam.pos, 16, 80.f, 260.f, beam.color, 0.0f);
 }
@@ -173,7 +173,7 @@ void Game::performAbyssShriek() {
 
     if (!hero_.onGround) hero_.vel.y = std::min(hero_.vel.y, -50.0f);
     hero_.scaleX = 1.32f; hero_.scaleY = 0.72f;
-    audio_.playSfx(SfxId::ShriekCast); triggerHaptics(75, 220);
+    audio_.playSfx(SfxId::AbyssShriekCast); triggerHapticPattern(HapticPattern::AbyssShriekCast);
     vfx_.addShake(0.28f, 9.0f);
     vfx_.spawnRing(hero_.pos, 120.0f * pd_.skillRangeScale(), 0.36f, {0.65f, 1.0f, 0.98f, 1.0f});
     vfx_.spawnBurst(rng_, hero_.pos + Vec2{0.f, -80.f}, 28, 120.f, 360.f, {0.72f, 1.0f, 0.98f, 1.0f}, -180.f);
@@ -220,8 +220,8 @@ void Game::castSpiritSentry() {
     sk.sentryTimer = 7.5f;
     sk.sentryFireCd = 0.35f;
     sk.sentryPos = hero_.pos + Vec2{-hero_.facing * 26.0f, -34.0f};
-    audio_.playSfx(SfxId::DoubleJump);
-    triggerHaptics(30, 140);
+    audio_.playSfx(SfxId::SpiritSentryCast);
+    triggerHapticPattern(HapticPattern::SpiritSentryCast);
     vfx_.spawnRing(sk.sentryPos, 54.0f, 0.28f, {1.0f, 0.78f, 0.28f, 0.90f});
 }
 
@@ -250,8 +250,8 @@ void Game::castOrTriggerBlinkArrow() {
         hero_.vel = {hero_.facing * 120.0f, -240.0f};
         hero_.onGround = false; hero_.canAirDash = true; hero_.canDoubleJump = true;
         hero_.invulnTimer = std::max(hero_.invulnTimer, 0.26f);
-        audio_.playSfx(SfxId::BashLaunch);
-        triggerHaptics(50, 185);
+        audio_.playSfx(SfxId::BlinkArrowWarp);
+        triggerHapticPattern(HapticPattern::BlinkArrowWarp);
         float rad = 86.0f * pd_.skillRangeScale();
         vfx_.spawnBurst(rng_, hero_.pos, 20, 90.f, 290.f, {0.82f, 0.99f, 1.0f, 1.0f}, 40.f);
         Rect nova{hero_.pos.x - rad * 0.8f, hero_.pos.y - rad * 0.8f, rad * 1.6f, rad * 1.6f};
@@ -275,8 +275,8 @@ void Game::castOrTriggerBlinkArrow() {
     arrow.vel = {static_cast<float>(hero_.facing) * 780.0f, 0.0f};
     arrow.life = 1.05f;
     av.blinkOriginX = arrow.pos.x;
-    audio_.playSfx(SfxId::SpellCast, 0.0f, 0.8f);
-    triggerHaptics(20, 115);
+    audio_.playSfx(SfxId::BlinkArrowCast, 0.0f, 0.85f);
+    triggerHapticPattern(HapticPattern::BlinkArrowCast);
     vfx_.spawnRing(arrow.pos, 36.0f, 0.20f, {0.58f, 0.95f, 1.0f, 0.86f});
 }
 
@@ -285,8 +285,8 @@ void Game::castStarfallNova() {
     hero_.anim.triggerCast(0.28f);
     combat_.skills.astralVfx.starfallCastTimer = 0.72f;
     combat_.skills.astralVfx.starfallAnchorPos = hero_.pos;
-    audio_.playSfx(SfxId::ShriekCast);
-    triggerHaptics(60, 195);
+    audio_.playSfx(SfxId::StarfallNovaCast);
+    triggerHaptics(30, 140);
 
     std::vector<std::pair<bool, int>> locks;
     if (isCurrentBossActive()) locks.push_back({true, -1});

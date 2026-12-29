@@ -300,7 +300,7 @@ void Game::stepHeroSlam(float dt) {
         time_.requestHitstop(cfg_.hitstopHeavy);
         camera_.addKick({0.0f, 8.5f});
         soulVessel_.addImpulse(0.0f, 3.2f);
-        audio_.playSfx(SfxId::SlamImpact); triggerHapticPattern(HapticPattern::SlamHeavy);
+        audio_.playSfx(SfxId::SlamImpact); triggerHapticPattern(HapticPattern::LumenSlamImpact);
         Vec2 impPt{hero_.pos.x, hero_.pos.y + HeroState::kHeight * 0.5f};
         combat_.skills.aegisVfx.slamAirImpactTimer = 0.56f;
         combat_.skills.aegisVfx.slamAirImpactPos = impPt;
@@ -505,7 +505,7 @@ void Game::stepHeroLocomotion(float dt) {
         hero_.transitionTo(HeroStateId::Dash);
         camera_.addKick({static_cast<float>(hero_.dashDir) * 5.2f, 0.0f});
         soulVessel_.addImpulse(-static_cast<float>(hero_.dashDir) * 3.4f, 2.0f);
-        audio_.playSfx(SfxId::Dash); triggerHaptics(22, 120);
+        audio_.playSfx(SfxId::Dash); triggerHapticPattern(HapticPattern::DashBurst);
         Color rc = pd_.hasJade(JadeId::SharpShadow) ? Color{0.76f, 0.38f, 1.0f, 0.92f} : Color{1.0f, 0.62f, 0.26f, 0.88f};
         vfx_.spawnVfxBurst(YimuVfxId::DashBurst, hero_.pos - Vec2{static_cast<float>(hero_.dashDir) * 14.0f, 0.0f},
                            82.0f, 0.22f, 0.0f, pd_.hasJade(JadeId::SharpShadow) ? Color{0.85f, 0.65f, 1.0f, 0.95f} : Color{1.0f, 0.98f, 0.94f, 0.95f},
@@ -546,6 +546,7 @@ void Game::stepHeroLocomotion(float dt) {
         if (hero_.coyoteTimer > 0.0f) {
             hero_.vel.y = -cfg_.jumpVel; hero_.onGround = false; hero_.inDoubleJump = false; hero_.coyoteTimer = 0.0f; hero_.jumpBufferTimer = 0.0f;
             hero_.scaleX = 0.74f; hero_.scaleY = 1.30f; audio_.playSfx(SfxId::Jump);
+            triggerHapticPattern(HapticPattern::JumpTakeoff);
             if (hero_.sprinting) {
                 vfx_.spawnBurst(rng_, {hero_.pos.x - hero_.facing * 6.f, hero_.pos.y + HeroState::kHeight * 0.46f}, 12, 65.f, 175.f, {1.0f, 0.74f, 0.38f, 0.90f}, 190.f);
             } else {
@@ -558,7 +559,7 @@ void Game::stepHeroLocomotion(float dt) {
             hero_.wallCoyoteTimer = 0.0f; hero_.wallCoyoteDir = 0;
             hero_.canAirDash = true;
             hero_.anim.triggerWallJump(0.16f);
-            hero_.scaleX = 0.78f; hero_.scaleY = 1.26f; audio_.playSfx(SfxId::WallJump); triggerHaptics(16, 90);
+            hero_.scaleX = 0.78f; hero_.scaleY = 1.26f; audio_.playSfx(SfxId::WallJump); triggerHapticPattern(HapticPattern::WallJumpKick);
             Vec2 kickPt{hero_.pos.x + kickWallDir * (HeroState::kWidth * 0.5f), hero_.pos.y + 2.0f};
             for (int k = -2; k <= 2; ++k) {
                 float ang = (kickWallDir > 0 ? kPi : 0.0f) + static_cast<float>(k) * 0.26f;
@@ -569,7 +570,7 @@ void Game::stepHeroLocomotion(float dt) {
         } else if (pd_.hasDoubleJump && hero_.canDoubleJump) {
             hero_.vel.y = -cfg_.doubleJumpVel; hero_.canDoubleJump = false; hero_.inDoubleJump = true; hero_.jumpBufferTimer = 0.0f; hero_.bash.flyTimer = 0.0f;
             hero_.anim.triggerDoubleJump(0.32f);
-            hero_.scaleX = 0.76f; hero_.scaleY = 1.28f; audio_.playSfx(SfxId::DoubleJump); triggerHaptics(18, 100);
+            hero_.scaleX = 0.76f; hero_.scaleY = 1.28f; audio_.playSfx(SfxId::DoubleJump); triggerHapticPattern(HapticPattern::DoubleJumpAir);
             vfx_.spawnRing({hero_.pos.x, hero_.pos.y + 10.0f}, 62.0f, 0.30f, {1.0f, 0.66f, 0.28f, 0.95f});
             vfx_.spawnBurst(rng_, {hero_.pos.x, hero_.pos.y + 10.0f}, 16, 70.f, 210.f, {1.0f, 0.76f, 0.36f, 1.0f}, 60.f);
         }
@@ -635,6 +636,7 @@ void Game::stepHeroLocomotion(float dt) {
                 hero_.anim.triggerWallJump(0.14f);
                 hero_.scaleX = 0.84f; hero_.scaleY = 1.18f;
                 audio_.playSfx(SfxId::WallJump, 0.0f, 0.55f);
+                triggerHaptics(12, 85);
                 vfx_.spawnBurst(rng_, {vaultPos.x - hero_.wallDir * 6.f, ledgeTopY}, 6, 40.f, 110.f, {0.95f, 0.92f, 0.80f, 0.85f}, 160.f);
             }
         }
@@ -647,9 +649,11 @@ void Game::stepHeroLocomotion(float dt) {
         float landGain = clampf(0.45f + hero_.prevFallSpeed / 760.0f, 0.45f, 1.0f);
         audio_.playSfx(SfxId::Land, 0.0f, landGain);
         if (hardLand) {
-            triggerHaptics(14, 65);
+            triggerHapticPattern(HapticPattern::LandThump);
             camera_.addKick({0.0f, 3.4f});
             soulVessel_.addImpulse(0.0f, 2.1f);
+        } else {
+            triggerHaptics(8, 42);
         }
         vfx_.spawnBurst(rng_, {hero_.pos.x, hero_.pos.y + HeroState::kHeight * 0.48f}, hardLand ? 11 : 6, 38.f, hardLand ? 145.f : 100.f,
                         {0.58f, 0.96f, 0.88f, 0.80f}, 210.f);
@@ -896,6 +900,7 @@ void Game::performSlash() {
     else { hero_.slash.dirX = hero_.facing; hero_.slash.dirY = 0; hero_.slash.offset = {hero_.facing * (isLunge ? 38.f : 24.f), -2.f}; hero_.slash.angle = (hero_.facing > 0) ? 0.f : kPi; }
 
     audio_.playSfx(isLunge ? SfxId::Dash : SfxId::Slash);
+    triggerHapticPattern(isLunge ? HapticPattern::SlashImpact : HapticPattern::SlashSwing);
     if (isLunge) camera_.addKick({static_cast<float>(hero_.facing) * 4.5f, 0.0f});
 
     Color crestHitCol = (pd_.curStyle == StyleId::Aegis)  ? Color{1.00f, 0.86f, 0.36f, 1.0f}
@@ -921,7 +926,7 @@ void Game::performSlash() {
             hero_.slash.pogoTriggered = true; hero_.vel.y = -cfg_.pogoVel;
             hero_.canAirDash = true; hero_.canDoubleJump = true; hero_.scaleX = 0.78f; hero_.scaleY = 1.26f;
             if (pd_.hasJade(JadeId::SkyDancer)) hero_.skySpeedTimer = 2.5f;
-            audio_.playSfx(metallic ? SfxId::PogoClang : SfxId::Hit); triggerHaptics(28, 155);
+            audio_.playSfx(metallic ? SfxId::PogoClang : SfxId::Hit); triggerHapticPattern(HapticPattern::SlashHeavyImpact);
             vfx_.spawnBurst(rng_, sparkPos, 10, 90.f, 240.f, {0.85f, 1.0f, 1.0f, 1.0f}, 120.f);
             vfx_.spawnRing(sparkPos, 44.0f, 0.22f, {0.55f, 1.0f, 0.96f, 0.95f});
         }
@@ -932,7 +937,7 @@ void Game::performSlash() {
         if (!e.alive || !hitBox.intersects(e.bounds())) continue;
         bool hitFromFront = (hero_.slash.dirY == 0) && ((hero_.pos.x < e.pos.x && e.facing < 0) || (hero_.pos.x > e.pos.x && e.facing > 0));
         if (e.shielded && hitFromFront && !isLunge && pd_.curStyle != StyleId::Aegis) {
-            audio_.playSfx(SfxId::PogoClang); triggerHaptics(25, 130); hero_.vel.x = -hero_.slash.dirX * 190.0f;
+            audio_.playSfx(SfxId::PogoClang); triggerHapticPattern(HapticPattern::SlashImpact); hero_.vel.x = -hero_.slash.dirX * 190.0f;
             vfx_.spawnBurst(rng_, e.pos + Vec2{e.facing * 16.f, 0.f}, 8, 80.f, 200.f, {0.95f, 0.95f, 1.0f, 1.0f}, 180.f);
             continue;
         }
@@ -961,7 +966,7 @@ void Game::performSlash() {
         time_.requestHitstop((slashDmg > 1) ? cfg_.hitstopHeavy * 0.8f : cfg_.hitstopLight);
         vfx_.addShake(0.11f, (slashDmg > 1) ? 5.2f : 3.8f);
         camera_.addKick({static_cast<float>(hero_.slash.dirX) * (slashDmg > 1 ? 5.0f : 3.0f), static_cast<float>(hero_.slash.dirY) * 3.0f});
-        audio_.playSfx(SfxId::Hit); triggerHaptics(slashDmg > 1 ? 35 : 22, slashDmg > 1 ? 170 : 135);
+        audio_.playSfx(SfxId::Hit); triggerHapticPattern(slashDmg > 1 ? HapticPattern::SlashHeavyImpact : HapticPattern::SlashImpact);
         vfx_.spawnBurst(rng_, e.pos, slashDmg > 1 ? 16 : 11, 70.f, 240.f,
                         slashDmg > 1 ? Color{1.0f, 0.88f, 0.45f, 1.0f} : crestHitCol, 240.f);
         if (hero_.slash.dirY == 1) triggerPogo(e.pos, false);
@@ -974,7 +979,7 @@ void Game::performSlash() {
             time_.requestHitstop((slashDmg > 1) ? cfg_.hitstopHeavy * 0.75f : cfg_.hitstopLight);
             vfx_.addShake(0.11f, (slashDmg > 1) ? 5.8f : 4.2f);
             camera_.addKick({static_cast<float>(hero_.slash.dirX) * (slashDmg > 1 ? 5.5f : 3.2f), static_cast<float>(hero_.slash.dirY) * 3.5f});
-            audio_.playSfx(SfxId::Hit); triggerHaptics(slashDmg > 1 ? 38 : 25, slashDmg > 1 ? 180 : 145);
+            audio_.playSfx(SfxId::Hit); triggerHapticPattern(slashDmg > 1 ? HapticPattern::SlashHeavyImpact : HapticPattern::SlashImpact);
             if (hero_.slash.dirY == 1) triggerPogo(currentBossPos(), false);
             else if (hero_.slash.dirX != 0 && !isLunge) hero_.vel.x = -hero_.slash.dirX * 100.0f;
         }
@@ -1059,7 +1064,7 @@ void Game::hurtPlayer(int dmg, Vec2 knockFrom) {
         hero_.invulnTimer = 0.65f;
         time_.requestHitstop(cfg_.hitstopHeavy);
         vfx_.addShake(0.22f, 8.5f);
-        audio_.playSfx(SfxId::Parry); triggerHaptics(75, 220);
+        audio_.playSfx(SfxId::UnboundedCounterCast, 0.0f, 0.85f); triggerHapticPattern(HapticPattern::UnboundedCounterCast);
         float rad = 140.0f * pd_.skillRangeScale();
         int counterDmg = getSkillBaseHitDamage(SkillId::VajraAegis) + pd_.soulSkillBonus(SkillId::VajraAegis);
         auto& av = combat_.skills.aegisVfx;
@@ -1117,7 +1122,7 @@ void Game::hurtPlayer(int dmg, Vec2 knockFrom) {
     float dir = (hero_.pos.x >= knockFrom.x) ? 1.0f : -1.0f;
     hero_.vel = {dir * 260.0f, -290.0f};
     soulVessel_.addImpulse(dir * 4.5f, 3.4f);
-    audio_.playSfx(SfxId::Hurt); triggerHaptics(90, 230);
+    audio_.playSfx(SfxId::Hurt); triggerHapticPattern(HapticPattern::HurtHit);
     vfx_.spawnBurst(rng_, hero_.pos, 16, 90.f, 240.f, {1.0f, 0.28f, 0.45f, 1.0f}, 240.f);
     events_.emit({EventKind::PlayerHurt, hero_.pos, {dir, 0.0f}, dmg, hero_.hp <= 0, pd_.curRoomId});
 
@@ -1164,7 +1169,7 @@ void Game::toggleButterfly() {
     hero_.butterfly.resetTrail(hero_.butterfly.pos);
     hero_.vel.x = 0.0f;
     audio_.playSfx(SfxId::ButterflySummon, 0.0f, 1.05f);
-    triggerHapticPattern(HapticPattern::SprintStart);
+    triggerHapticPattern(HapticPattern::ButterflySummon);
     vfx_.addShake(0.08f, 2.2f);
     vfx_.spawnRing(hero_.pos, 64.0f, 0.34f, {0.35f, 1.0f, 0.92f, 0.95f});
     vfx_.spawnRing(hero_.pos, 40.0f, 0.24f, {0.98f, 0.86f, 0.38f, 0.86f});
@@ -1179,7 +1184,7 @@ void Game::disconnectButterfly(ButterflyBreakReason reason) {
     if (reason == ButterflyBreakReason::Manual) {
         vfx_.spawnBurst(rng_, lastBp, 10, 45.f, 140.f, {0.42f, 1.0f, 0.96f, 0.82f}, 0.0f);
         audio_.playSfx(SfxId::ButterflySnap, 0.0f, 0.45f);
-        triggerHaptics(18, 82);
+        triggerHaptics(12, 75);
         return;
     }
 
@@ -1195,19 +1200,19 @@ void Game::disconnectButterfly(ButterflyBreakReason reason) {
         vfx_.spawnBurst(rng_, lastBp, 18, 85.f, 240.f, {1.0f, 0.36f, 0.26f, 1.0f}, 45.f);
         vfx_.spawnBurst(rng_, lastBp, 12, 65.f, 190.f, {0.42f, 1.0f, 0.96f, 0.95f}, 0.f);
         audio_.playSfx(SfxId::ButterflySnap, 0.0f, 1.25f);
-        triggerHapticPattern(HapticPattern::BossStagger);
+        triggerHapticPattern(HapticPattern::ButterflySnap);
         showBanner("玄蝶受击中断", "灵蝶受损溃散，链接已中断并回归本体", 2.1f);
     } else if (reason == ButterflyBreakReason::HeroHurt) {
         vfx_.spawnBurst(rng_, lastBp, 14, 60.f, 180.f, {1.0f, 0.42f, 0.36f, 0.92f}, 0.0f);
         audio_.playSfx(SfxId::ButterflySnap, 0.0f, 1.10f);
-        triggerHapticPattern(HapticPattern::BossStagger);
+        triggerHapticPattern(HapticPattern::ButterflySnap);
         showBanner("灵蝶链接受击中断", "本体遭受攻击，灵蝶已紧急回归！", 2.0f);
     } else {
         vfx_.addShake(0.14f, 4.2f);
         vfx_.spawnRing(lastBp, 68.0f, 0.26f, {1.0f, 0.56f, 0.24f, 0.90f});
         vfx_.spawnBurst(rng_, lastBp, 14, 60.f, 180.f, {0.42f, 1.0f, 0.96f, 0.95f}, 0.0f);
         audio_.playSfx(SfxId::ButterflySnap, 0.0f, 0.95f);
-        triggerHapticPattern(HapticPattern::ParrySnap);
+        triggerHaptics(16, 80);
         showBanner("灵蝶链接中断", "超出灵脉感知距离，灵蝶已返回本体", 2.0f);
     }
 }

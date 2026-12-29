@@ -210,6 +210,7 @@ class MainActivity : Activity() {
 
     private fun vibratePattern(patternId: Int) {
         val (timings, amps) = when (patternId) {
+            // Legacy shared patterns 0..8 (indices locked)
             0 -> longArrayOf(18, 20, 32) to intArrayOf(220, 0, 145)                       // ParrySnap
             1 -> longArrayOf(32, 16, 52, 34) to intArrayOf(245, 70, 185, 70)              // SlamHeavy
             2 -> longArrayOf(24, 16, 40, 20, 48) to intArrayOf(220, 45, 240, 60, 110)     // WallBreak
@@ -219,6 +220,44 @@ class MainActivity : Activity() {
             6 -> longArrayOf(14, 10, 18) to intArrayOf(118, 35, 72)                       // SprintStart
             7 -> longArrayOf(36, 22, 50, 22, 38) to intArrayOf(240, 35, 210, 30, 115)     // BossStagger
             8 -> longArrayOf(28, 18, 72, 44) to intArrayOf(185, 0, 255, 110)              // ReviveBurst
+            // Protagonist action & 18-skill tactile pack (9..45)
+            9  -> longArrayOf(9, 7, 13) to intArrayOf(95, 0, 60)                          // SlashSwing
+            10 -> longArrayOf(8, 6, 18) to intArrayOf(170, 0, 120)                        // SlashImpact
+            11 -> longArrayOf(12, 8, 28, 10, 14) to intArrayOf(215, 0, 175, 0, 95)        // SlashHeavyImpact
+            12 -> longArrayOf(8, 8, 10) to intArrayOf(72, 0, 46)                          // JumpTakeoff
+            13 -> longArrayOf(9, 7, 15) to intArrayOf(105, 0, 75)                         // DoubleJumpAir
+            14 -> longArrayOf(8, 6, 12) to intArrayOf(115, 0, 70)                         // WallJumpKick
+            15 -> longArrayOf(10, 7, 20, 10, 9) to intArrayOf(170, 0, 115, 0, 60)         // DashBurst
+            16 -> longArrayOf(12, 8, 10) to intArrayOf(92, 0, 42)                         // LandThump
+            17 -> longArrayOf(7, 6, 12) to intArrayOf(130, 0, 70)                         // ClawlineFire
+            18 -> longArrayOf(9, 6, 16, 8, 22) to intArrayOf(135, 0, 105, 0, 185)         // ClawlineZip
+            19 -> longArrayOf(11, 8, 28, 12, 16) to intArrayOf(155, 0, 215, 0, 115)       // ClawlineHook
+            20 -> longArrayOf(9, 7, 11, 7, 12, 7, 19) to intArrayOf(110, 0, 135, 0, 150, 0, 125) // ThreadStormCast
+            21 -> longArrayOf(9, 6, 15, 8, 20) to intArrayOf(135, 0, 115, 0, 165)         // CrossStitchCast
+            22 -> longArrayOf(8, 6, 10, 6, 15) to intArrayOf(110, 0, 95, 0, 155)          // SilkStepCast
+            23 -> longArrayOf(14, 10, 22) to intArrayOf(110, 0, 150)                      // SilkSnareCast
+            24 -> longArrayOf(10, 8, 24, 10, 18) to intArrayOf(165, 0, 200, 0, 95)        // SilkSnareCatch
+            25 -> longArrayOf(9, 7, 16) to intArrayOf(125, 0, 90)                         // TaiChiParryCast
+            26 -> longArrayOf(11, 7, 20) to intArrayOf(155, 0, 110)                       // TalismanStick
+            27 -> longArrayOf(18, 9, 16, 8, 36) to intArrayOf(230, 0, 175, 0, 120)        // TalismanDetonate
+            28 -> longArrayOf(12, 9, 26) to intArrayOf(105, 0, 165)                       // LumenSlamWhoosh
+            29 -> longArrayOf(24, 10, 40, 20, 22) to intArrayOf(238, 0, 195, 0, 95)       // LumenSlamImpact
+            30 -> longArrayOf(20, 10, 18, 9, 28) to intArrayOf(215, 0, 235, 0, 110)       // UnboundedCounterCast
+            31 -> longArrayOf(16, 10, 20, 10, 32) to intArrayOf(95, 0, 145, 0, 200)       // VajraAegisCast
+            32 -> longArrayOf(14, 8, 16, 8, 22) to intArrayOf(120, 0, 165, 0, 205)        // MountainBreakerCast
+            33 -> longArrayOf(22, 9, 26, 12, 46, 18, 20) to intArrayOf(225, 0, 250, 0, 190, 0, 110) // MountainBreakerQuake
+            34 -> longArrayOf(9, 6, 14) to intArrayOf(100, 0, 78)                         // AstralBashLock
+            35 -> longArrayOf(12, 7, 22, 10, 20) to intArrayOf(195, 0, 230, 0, 125)       // AstralBashLaunch
+            36 -> longArrayOf(15, 9, 26) to intArrayOf(170, 0, 130)                       // SpiritBeamCast
+            37 -> longArrayOf(26, 12, 32, 14, 40) to intArrayOf(215, 0, 240, 0, 155)      // AbyssShriekCast
+            38 -> longArrayOf(12, 9, 20) to intArrayOf(130, 0, 105)                       // SpiritSentryCast
+            39 -> longArrayOf(9, 6, 14) to intArrayOf(130, 0, 95)                         // BlinkArrowCast
+            40 -> longArrayOf(16, 7, 20, 9, 16) to intArrayOf(165, 0, 205, 0, 105)        // BlinkArrowWarp
+            41 -> longArrayOf(18, 10, 22, 10, 34) to intArrayOf(90, 0, 135, 0, 185)       // StarfallCast
+            42 -> longArrayOf(13, 7, 20, 9, 26) to intArrayOf(175, 0, 195, 0, 120)        // StarfallHit
+            43 -> longArrayOf(26, 12, 20, 10, 14) to intArrayOf(245, 0, 180, 0, 90)       // HurtHit
+            44 -> longArrayOf(14, 9, 18, 9, 28) to intArrayOf(140, 0, 175, 0, 195)        // ButterflySummon
+            45 -> longArrayOf(10, 7, 24, 12, 14) to intArrayOf(185, 0, 220, 0, 95)        // ButterflySnap
             else -> return
         }
         dispatchVibrationEffect(VibrationEffect.createWaveform(timings, amps, -1))

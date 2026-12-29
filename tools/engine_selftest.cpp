@@ -540,6 +540,121 @@ void testContentRegistries() {
     assert(getPantheonBossForStage(4) == nullptr);
 }
 
+void testProtagonistFeelRegression() {
+    constexpr float kDt = TimeController::kFixedDt;
+
+    // 1. Locked baseline PhysicsConfig feel defaults (never drift silently)
+    PhysicsConfig cfg;
+    assert(std::fabs(cfg.runSpeed - 295.0f) < 1e-3f);
+    assert(std::fabs(cfg.groundAccel - 2800.0f) < 1e-3f);
+    assert(std::fabs(cfg.groundDecel - 3100.0f) < 1e-3f);
+    assert(std::fabs(cfg.airAccel - 2000.0f) < 1e-3f);
+    assert(std::fabs(cfg.airDecel - 1200.0f) < 1e-3f);
+    assert(std::fabs(cfg.gravity - 1650.0f) < 1e-3f);
+    assert(std::fabs(cfg.maxFallSpeed - 680.0f) < 1e-3f);
+    assert(std::fabs(cfg.jumpVel - 635.0f) < 1e-3f);
+    assert(std::fabs(cfg.doubleJumpVel - 715.0f) < 1e-3f);
+    assert(std::fabs(cfg.jumpCutMult - 0.46f) < 1e-3f);
+    assert(std::fabs(cfg.apexThreshold - 95.0f) < 1e-3f);
+    assert(std::fabs(cfg.apexGravityMult - 0.58f) < 1e-3f);
+    assert(std::fabs(cfg.wallSlideSpeed - 88.0f) < 1e-3f);
+    assert(std::fabs(cfg.wallJumpVx - 278.0f) < 1e-3f);
+    assert(std::fabs(cfg.wallJumpVy - 600.0f) < 1e-3f);
+    assert(std::fabs(cfg.dashSpeed - 780.0f) < 1e-3f);
+    assert(std::fabs(cfg.dashDuration - 0.165f) < 1e-4f);
+    assert(std::fabs(cfg.pogoVel - 575.0f) < 1e-3f);
+    assert(std::fabs(cfg.hitstopLight - 0.038f) < 1e-4f);
+    assert(std::fabs(cfg.hitstopHeavy - 0.068f) < 1e-4f);
+
+    // 2. Locked protagonist geometry & ability reach constants
+    assert(std::fabs(HeroState::kWidth - 20.0f) < 1e-3f);
+    assert(std::fabs(HeroState::kHeight - 28.0f) < 1e-3f);
+    assert(std::fabs(HeroState::kHarpoonMaxDist - 248.0f) < 1e-3f);
+    assert(std::fabs(HeroState::kButterflyMaxDist - 760.0f) < 1e-3f);
+    assert(std::fabs(HeroState::kBashRange - 88.0f) < 1e-3f);
+    assert(ButterflyRuntime::kTrailCap == 14);
+    assert(std::fabs(ButterflyRuntime::kHalfSize - 6.5f) < 1e-3f);
+
+    // 3. Single-wall climb invariant: wall-kick away then steer back must return to the wall
+    //    with positive net height gain (~108px at baseline feel params; no drift/regression).
+    {
+        float x = 10.0f, y = 0.0f, vx = cfg.wallJumpVx, vy = -cfg.wallJumpVy;
+        float t = 0.0f, returnedH = -1.0f;
+        for (int step = 1; step < 200; ++step) {
+            t += kDt;
+            if (t >= 0.082f) {
+                float target = -cfg.runSpeed;
+                if (vx > target) vx = std::max(target, vx - cfg.airAccel * kDt);
+                else vx = std::min(target, vx + cfg.airAccel * kDt);
+            }
+            float g = cfg.gravity * ((std::fabs(vy) < cfg.apexThreshold) ? cfg.apexGravityMult : 1.0f);
+            vy = std::min(cfg.maxFallSpeed, vy + g * kDt);
+            float nx = x + vx * kDt, ny = y + vy * kDt;
+            if (nx - 10.0f <= 0.0f) { returnedH = -ny; break; }
+            x = nx; y = ny;
+        }
+        assert(returnedH > 90.0f && returnedH < 130.0f);
+    }
+
+    // 4. Hero-size body (20x28) on 45-degree slope stays grounded, climbs and lands on plateau
+    {
+        const int cols = 20, rows = 16;
+        auto tiles = makeRoom(cols, rows);
+        setT(tiles, cols, 8, 14, TileType::SlopeUpRight);
+        for (int c = 9; c <= 16; ++c) setT(tiles, cols, c, 14, TileType::Solid);
+        PhysicsWorld world;
+        world.bindTileGrid(cols, rows, kTileSize, &tiles);
+        KinematicBody hero;
+        hero.halfW = HeroState::kWidth * 0.5f;
+        hero.halfH = HeroState::kHeight * 0.5f;
+        hero.solidMask = CollisionLayer::kPlayerSolid;
+        hero.enableCornerCorrection = true;
+        hero.cornerCorrectionPx = 5.0f;
+        hero.pos = {7.5f * kTileSize, 15.0f * kTileSize - hero.halfH - 0.05f};
+        ContactState cs;
+        for (int i = 0; i < 90; ++i) {
+            hero.vel.x = cfg.runSpeed;
+            hero.vel.y = std::min(cfg.maxFallSpeed, hero.vel.y + cfg.gravity * kDt);
+            world.moveAndCollide(hero, kDt, cs);
+        }
+        assert(cs.onGround);
+        assert(hero.pos.x > 10.0f * kTileSize);
+        assert(std::fabs((hero.pos.y + hero.halfH) - 14.0f * kTileSize) < 2.5f);
+    }
+
+    // 5. Moving platform carry keeps hero grounded on the platform across diagonal travel
+    {
+        const int cols = 24, rows = 16;
+        auto tiles = makeRoom(cols, rows);
+        PhysicsWorld world;
+        world.bindTileGrid(cols, rows, kTileSize, &tiles);
+        MovingSolid plat;
+        plat.kind = MovingSolidKind::Platform;
+        plat.startPos = {6.0f * kTileSize, 12.0f * kTileSize};
+        plat.endPos = {10.0f * kTileSize, 10.0f * kTileSize};
+        plat.rect = {plat.startPos.x, plat.startPos.y, 96.0f, 16.0f};
+        plat.speed = 140.0f;
+        plat.pauseTime = 0.0f;
+        int pid = world.addMovingSolid(plat);
+        KinematicBody hero;
+        hero.halfW = HeroState::kWidth * 0.5f;
+        hero.halfH = HeroState::kHeight * 0.5f;
+        hero.solidMask = CollisionLayer::kPlayerSolid;
+        hero.pos = {plat.startPos.x + 48.0f, plat.startPos.y - hero.halfH - 0.05f};
+        ContactState cs;
+        world.moveAndCollide(hero, kDt, cs);
+        assert(cs.onGround && cs.ridingSolidId == pid);
+        float sx = hero.pos.x, sy = hero.pos.y;
+        for (int i = 0; i < 50; ++i) {
+            world.stepDynamicSolids(kDt, [](const std::string&) { return false; });
+            hero.vel.y = std::min(cfg.maxFallSpeed, hero.vel.y + cfg.gravity * kDt);
+            world.moveAndCollide(hero, kDt, cs);
+        }
+        assert(cs.onGround && cs.ridingSolidId == pid);
+        assert(hero.pos.x > sx + 12.0f && hero.pos.y < sy - 8.0f);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -549,6 +664,7 @@ int main() {
     testHeroHsm();
     testSaveManagerRoundTrip();
     testContentRegistries();
-    std::printf("Glimmerdeep Sealed Foundation Engine Self-Test: ALL 6 SUITES PASSED!\n");
+    testProtagonistFeelRegression();
+    std::printf("Glimmerdeep Sealed Foundation Engine Self-Test: ALL 7 SUITES PASSED!\n");
     return 0;
 }

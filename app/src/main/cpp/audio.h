@@ -42,7 +42,33 @@ enum class SfxId : uint8_t {
     Land,
     WallSlide,
     EnemyDeath,
-    MenuDeny // Appended at end: preserves all legacy SFX indices (incl. Boss callbacks)
+    MenuDeny, // Appended at end: preserves all legacy SFX indices (incl. Boss callbacks)
+
+    // --- Protagonist FX pack (appended after index 35; legacy 0..35 indices stay locked) ---
+    ClawlineCast,          // Silk Clawline needle launch (player exclusive)
+    ClawlineZip,           // Clawline thread zip pull
+    ClawlineHook,          // Clawline hook latch + upward bounce
+    ThreadStormCast,       // Silk: Thread Storm opener
+    CrossStitchCast,       // Silk: Cross Stitch triple-line tension
+    CrossStitchCut,        // Silk: Cross Stitch line cut
+    SilkStepCast,          // Silk: Swift Silk Step blink
+    SilkSnareCast,         // Silk: Silk Snare deploy
+    SilkSnareCatch,        // Silk: Silk Snare spring/lock
+    PhantomFlurryCast,     // Silk: Phantom Flurry opener
+    TaiChiParryCast,       // Aegis: Tai Chi Parry stance
+    UnboundedCounterCast,  // Aegis: Unbounded Counter qi burst
+    VajraAegisCast,        // Aegis: Vajra Aegis golden bell shield
+    MountainBreakerWindup, // Aegis: Mountain Breaker seismic windup
+    MountainBreakerQuake,  // Aegis: Mountain Breaker impact quake
+    AstralBashLock,        // Astral: Ori Bash time-slow aim lock
+    SpiritBeamCast,        // Astral: Vengeful Spirit ghostly burst
+    AbyssShriekCast,       // Astral: Abyss Shriek ascending roar pillar
+    SpiritSentryCast,      // Astral: Spirit Sentry deploy chime
+    SpiritSentryShot,      // Astral: Spirit Sentry bolt fire
+    BlinkArrowCast,        // Astral: Blink Arrow release
+    BlinkArrowWarp,        // Astral: Blink Arrow teleport arrival
+    StarfallNovaCast,      // Astral: Starfall Nova invocation
+    StarfallNovaImpact     // Astral: Starfall meteor beam impact
 };
 
 enum class MusicMood : uint8_t {

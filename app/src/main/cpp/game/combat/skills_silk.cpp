@@ -16,8 +16,8 @@ void Game::castSilkSnare() {
     sk.snareTrap.pos = hero_.pos + Vec2{hero_.facing * 54.0f, 0.0f};
     sk.snareTrap.timer = 6.5f;
     sk.snareTrap.radius = 46.0f * pd_.skillRangeScale();
-    audio_.playSfx(SfxId::BashLock, 0.0f, 0.9f);
-    triggerHaptics(24, 120);
+    audio_.playSfx(SfxId::SilkSnareCast, 0.0f, 0.92f);
+    triggerHapticPattern(HapticPattern::SilkSnareCast);
     vfx_.spawnRing(sk.snareTrap.pos, sk.snareTrap.radius, 0.28f, {0.72f, 1.0f, 0.98f, 0.92f});
 }
 
@@ -33,8 +33,8 @@ void Game::castPhantomFlurry() {
     sk.flurryVisuals.clear();
     hero_.invulnTimer = std::max(hero_.invulnTimer, 0.34f);
     hero_.vel = {0.0f, 0.0f};
-    audio_.playSfx(SfxId::HarpoonCast);
-    triggerHaptics(45, 175);
+    audio_.playSfx(SfxId::PhantomFlurryCast);
+    triggerHaptics(24, 135);
 }
 
 void Game::castThreadStorm() {
@@ -43,8 +43,8 @@ void Game::castThreadStorm() {
     combat_.skills.threadStormTimer = 0.48f;
     combat_.skills.threadStormTick = 0.0f;
     if (!hero_.onGround) hero_.vel.y = std::min(hero_.vel.y, -30.0f);
-    audio_.playSfx(SfxId::ShriekCast, 0.0f, 0.85f);
-    triggerHaptics(55, 185);
+    audio_.playSfx(SfxId::ThreadStormCast, 0.0f, 0.9f);
+    triggerHapticPattern(HapticPattern::ThreadStormCast);
     vfx_.addShake(0.20f, 6.0f);
     vfx_.spawnRing(hero_.pos, 120.0f * pd_.skillRangeScale(), 0.32f, {0.62f, 1.0f, 0.76f, 0.58f});
 }
@@ -62,8 +62,8 @@ void Game::castCrossStitch() {
     }
     hero_.invulnTimer = std::max(hero_.invulnTimer, 0.26f);
     hero_.vel = {hero_.facing * 180.0f, -40.0f};
-    audio_.playSfx(SfxId::HarpoonCast);
-    triggerHaptics(40, 165);
+    audio_.playSfx(SfxId::CrossStitchCast);
+    triggerHapticPattern(HapticPattern::CrossStitchCast);
     for (int k = -1; k <= 1; ++k) {
         SilkCut sc;
         sc.a = start + Vec2{0.f, k * 14.f};
@@ -74,7 +74,7 @@ void Game::castCrossStitch() {
     Rect pathBox{std::min(start.x, hero_.pos.x) - 20.f, hero_.pos.y - 34.f, std::fabs(hero_.pos.x - start.x) + 40.f, 68.f};
     checkLeverHits(pathBox);
     for (auto& e : combat_.enemies) {
-        if (e.alive && pathBox.intersects(e.bounds())) e.shielded = false;
+        if (e.alive && pathBox.intersects(e.bounds())) applyHitTagsToEnemy(e, HitTag::Skill | HitTag::BreakShield);
     }
     if (pd_.hasLumenSlam) {
         breakTilesInRect({std::min(start.x, hero_.pos.x) - 20.f, hero_.pos.y - 30.f, std::fabs(hero_.pos.x - start.x) + 60.f, 60.f}, false, true);
@@ -92,8 +92,8 @@ void Game::castSilkStep() {
     hero_.onGround = false;
     hero_.canAirDash = true;
     hero_.invulnTimer = std::max(hero_.invulnTimer, 0.24f);
-    audio_.playSfx(SfxId::DoubleJump);
-    triggerHaptics(25, 130);
+    audio_.playSfx(SfxId::SilkStepCast);
+    triggerHapticPattern(HapticPattern::SilkStepCast);
     vfx_.spawnRing(hero_.pos, 58.0f, 0.25f, {0.75f, 1.0f, 0.98f, 0.95f});
     for (int i = -1; i <= 1; ++i) {
         Projectile p;
@@ -132,8 +132,8 @@ void Game::tryFireHarpoon() {
     hero_.transitionTo(HeroStateId::HarpoonExtend);
     hero_.vel = {static_cast<float>(hDir) * 55.0f, 0.0f};
     hero_.invulnTimer = std::max(hero_.invulnTimer, 0.26f);
-    audio_.playSfx(SfxId::HarpoonCast);
-    triggerHaptics(18, 110);
+    audio_.playSfx(SfxId::ClawlineCast);
+    triggerHapticPattern(HapticPattern::ClawlineFire);
 }
 
 void Game::updateHarpoon(float dt) {
@@ -215,7 +215,7 @@ void Game::updateHarpoon(float dt) {
             hp.hitEnemy = true;
             hero_.invulnTimer = std::max(hero_.invulnTimer, 0.36f);
             spawnNeedleContactSpark(e.pos, true);
-            audio_.playSfx(SfxId::Hit); triggerHaptics(34, 165);
+            audio_.playSfx(SfxId::ClawlineHook, 0.0f, 0.95f); triggerHapticPattern(HapticPattern::ClawlineHook);
             return;
         }
         if (hitBoss) {
@@ -228,7 +228,7 @@ void Game::updateHarpoon(float dt) {
             hp.hitEnemy = true;
             hero_.invulnTimer = std::max(hero_.invulnTimer, 0.38f);
             spawnNeedleContactSpark(hp.tip, true);
-            audio_.playSfx(SfxId::Hit); triggerHaptics(38, 175);
+            audio_.playSfx(SfxId::ClawlineHook, 0.0f, 1.0f); triggerHapticPattern(HapticPattern::ClawlineHook);
             return;
         }
 
@@ -239,7 +239,7 @@ void Game::updateHarpoon(float dt) {
             if ((terrainHit.layer & CollisionLayer::PogoAnchor) != 0u) {
                 hp.hitEnemy = true;
                 spawnNeedleContactSpark(hp.tip, true);
-                audio_.playSfx(SfxId::PogoClang, 0.0f, 0.85f);
+                audio_.playSfx(SfxId::PogoClang, 0.0f, 0.85f); triggerHaptics(14, 105);
             } else {
                 hp.hitWall = true;
                 spawnNeedleContactSpark(hp.tip, false);
@@ -252,6 +252,10 @@ void Game::updateHarpoon(float dt) {
             return;
         }
     } else if (hp.stage == HarpoonState::Zipping) {
+        if (hp.zipTimer <= 0.0f) {
+            audio_.playSfx(SfxId::ClawlineZip, 0.0f, (hp.hitEnemy || hp.hitWall) ? 0.50f : 0.75f);
+            triggerHapticPattern(HapticPattern::ClawlineZip);
+        }
         hp.zipTimer += dt;
         Vec2 toTip = hp.tip - hero_.pos;
         float dist = toTip.len();

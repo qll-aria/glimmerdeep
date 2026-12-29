@@ -159,6 +159,7 @@ private:
     void recordDummyDamage(int dmg);
     void moveEnemyBody(Enemy& e, float dt, bool applyGravity, float gravity = 1400.0f);
     void applyHitToEnemy(Enemy& e, const HitInstance& hit);
+    void applyHitTagsToEnemy(Enemy& e, uint32_t hitTags);
     void damageEnemy(Enemy& e, int dmg, bool crit, int addInternal = 0, const char* suffix = "", uint32_t hitTags = HitTag::None);
 
     void triggerActiveSkill(int slotIdx);
