@@ -13,7 +13,7 @@ import math
 import os
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import distance_transform_edt, gaussian_filter, sobel
+from scipy.ndimage import distance_transform_edt, gaussian_filter, shift as ndi_shift, sobel
 
 CELL_OUT = 256
 S = 512  # Supersampled working canvas per icon (2x Lanczos downscale!)
@@ -244,6 +244,32 @@ PAL_ASTRAL_SEC = ((0.70, 0.82, 1.00), (0.28, 0.44, 0.88))
 GLOW_ASTRAL    = (0.46, 0.84, 1.00)
 
 
+def optical_shift(arr: np.ndarray, dx: float, dy: float) -> np.ndarray:
+    """Subpixel shift in 512x512 supersampled space for optical centering inside circular sockets."""
+    if dx == 0.0 and dy == 0.0:
+        return arr
+    out = np.zeros_like(arr)
+    for ch in range(4):
+        out[..., ch] = np.clip(ndi_shift(arr[..., ch], (dy, dx), order=3, mode="constant", cval=0.0), 0.0, 1.0)
+    return out
+
+
+# Hand-tuned optical centering shifts (dx, dy) in 512x512 supersampled pixels
+# (divide by 2 for 256x256 output atlas cell coordinates).
+SKILL_OPTICAL_OFFSETS = {
+    0:  (-14.0,   0.0),  # SilkHarpoon: balance tip flare vs hilt ring inside circular orb
+    3:  ( -4.0, -20.0),  # SilkStep: lift arc+needles vertically & balance heavy curve head
+    5:  (-22.0,  -6.0),  # PhantomFlurry: pull right-weighted crescents into center
+    8:  (  0.0,  -6.0),  # LumenSlam: slight lift to counter heavy bottom shockwaves
+    11: (  0.0,  10.0),  # MountainBreaker: give top apex star equal rim clearance
+    12: (-22.0,  22.0),  # OriBash: equalize cyan launch & amber recoil tips diagonally
+    13: (-14.0,   0.0),  # VengefulSpirit: pull heavy right crescent toward center
+    14: (  0.0,  30.0),  # AbyssShriek: bring high spire tip away from upper rim
+    16: (-21.0,   0.0),  # BlinkArrow: center arrow shaft tip-to-tail horizontally
+}
+LOCK_OPTICAL_OFFSET = (0.0, -4.0)  # LockSeal (cell 37): balance shackle vs octagonal body
+
+
 def make_skill_icon(idx: int) -> np.ndarray:
     p_img, pd = pil_mask_canvas()
     s_img, sd = pil_mask_canvas()
@@ -390,9 +416,10 @@ def make_skill_icon(idx: int) -> np.ndarray:
         pd.line([(CX - 36, CY - 62), (CX + 36, CY - 62)], fill=255, width=13)
         draw_tapered_curve(pd, [(CX, CY - 102), (CX - 42, CY - 18), (CX + 44, CY + 24), (CX - 12, CY + 114)], 16, 22, 10)
         pd.line([(CX - 36, CY + 62), (CX + 36, CY + 62)], fill=255, width=13)
-        for sx, sy, ex, ey in [(-112, -70, -172, -112), (112, -55, 174, -95), (-112, 65, -168, 102), (112, 72, 170, 114)]:
+        for sx, sy, ex, ey in [(-112, -66, -170, -104), (112, -66, 170, -104),
+                               (-112, 66, -170, 104), (112, 66, 170, 104)]:
             draw_tapered_curve(pd, [(CX + sx, CY + sy), (CX + ex, CY + ey)], 16, 12, 3)
-        sparkles = [(CX, CY - 6, 36), (CX + 138, CY - 78, 22)]
+        sparkles = [(CX, CY, 38)]
         return compose_skill_icon(to_mask(p_img), to_mask(s_img), ((1.0, 0.44, 0.16), (0.82, 0.12, 0.08)), PAL_AEGIS_PRI, GLOW_AEGIS, sparkles)
 
     if idx == 8:  # LumenSlam (裂辉重击 — descending golden meteoric halberd + twin silky shockwave ripples!)
@@ -454,7 +481,8 @@ def make_skill_icon(idx: int) -> np.ndarray:
         pd.rectangle((CX - 66, CY - 18, CX + 66, CY + 14), fill=255)
         # Base ground shock plates & shattering fissures
         sd.rectangle((CX - 178, CY + 112, CX + 178, CY + 142), fill=255)
-        draw_tapered_curve(sd, [(CX - 140, CY + 158), (CX - 40, CY + 176), (CX + 50, CY + 154), (CX + 152, CY + 176)], 12, 16, 8)
+        draw_tapered_curve(sd, [(CX - 146, CY + 166), (CX - 68, CY + 180), (CX, CY + 160)], 10, 16, 14)
+        draw_tapered_curve(sd, [(CX + 146, CY + 166), (CX + 68, CY + 180), (CX, CY + 160)], 10, 16, 14)
         sparkles = [(CX, CY - 170, 44), (CX, CY, 30)]
         return compose_skill_icon(to_mask(p_img), to_mask(s_img), PAL_AEGIS_PRI, PAL_AEGIS_SEC, GLOW_AEGIS, sparkles)
 
@@ -555,17 +583,17 @@ def make_skill_icon(idx: int) -> np.ndarray:
         sparkles = [(CX + 186, CY, 42), (CX - 32, CY - 140, 26), (CX - 32, CY + 140, 26)]
         return compose_skill_icon(to_mask(p_img), to_mask(s_img), PAL_ASTRAL_PRI, PAL_ASTRAL_SEC, GLOW_ASTRAL, sparkles)
 
-    # idx == 17: StarfallNova (星落天穹 — celestial crown raining 3 golden-sapphire meteors!)
-    pd.polygon(reg_poly(CX, CY - 122, 46, 46, 4, 0.0), fill=255)
-    sd.ellipse((CX - 66, CY - 188, CX + 66, CY - 56), outline=255, width=10)
-    for k, (sx, sy, ex, ey, w, tgt) in enumerate([
-        (-102, -38, -142, 134, 24, sd),
-        (0, -56, -34, 168, 34, pd),
-        (106, -38, 66, 134, 24, sd),
-    ]):
+    # idx == 17: StarfallNova (星落天穹 — symmetric celestial crown fanning 3 golden-sapphire meteors!)
+    pd.polygon(reg_poly(CX, CY - 126, 46, 46, 4, 0.0), fill=255)
+    sd.ellipse((CX - 66, CY - 192, CX + 66, CY - 60), outline=255, width=10)
+    for sx, sy, ex, ey, w, tgt in [
+        (-84, -40, -132, 128, 24, sd),
+        (0, -58, 0, 162, 34, pd),
+        (84, -40, 132, 128, 24, sd),
+    ]:
         draw_tapered_curve(tgt, [(CX + sx, CY + sy), (CX + ex, CY + ey)], 6, w * 0.7, w)
         tgt.ellipse((CX + ex - w * 0.7, CY + ey - w * 0.7, CX + ex + w * 0.7, CY + ey + w * 0.7), fill=255)
-    sparkles = [(CX, CY - 122, 42), (CX - 34, CY + 166, 38), (CX - 142, CY + 132, 24), (CX + 66, CY + 132, 24)]
+    sparkles = [(CX, CY - 126, 42), (CX, CY + 160, 38), (CX - 132, CY + 126, 24), (CX + 132, CY + 126, 24)]
     return compose_skill_icon(to_mask(p_img), to_mask(s_img), PAL_ASTRAL_PRI, ((1.0, 0.90, 0.48), (0.86, 0.56, 0.22)), GLOW_ASTRAL, sparkles)
 
 
@@ -912,14 +940,15 @@ def main():
 
     print("Generating 18 Luminous Active Skill Icons (cells 0..17)...")
     for i in range(18):
-        paste_cell(i, make_skill_icon(i))
+        ox, oy = SKILL_OPTICAL_OFFSETS.get(i, (0.0, 0.0))
+        paste_cell(i, optical_shift(make_skill_icon(i), ox, oy))
 
     print("Generating 16 Carved Nine-Sols Octagonal Jade Medallions (cells 18..33)...")
     for j in range(16):
         paste_cell(18 + j, make_jade_icon(j))
 
     print("Generating Engraved Lock Seal (cell 37)...")
-    paste_cell(37, make_lock_seal())
+    paste_cell(37, optical_shift(make_lock_seal(), *LOCK_OPTICAL_OFFSET))
 
     out_path = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "assets", "textures", "icons_atlas.png")
     out_path = os.path.abspath(out_path)
